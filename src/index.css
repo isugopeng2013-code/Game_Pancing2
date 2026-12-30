@@ -1,0 +1,468 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Barlow Condensed", sans-serif;
+  --font-sans: "Plus Jakarta Sans", sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: var(--font-sans);
+    background-color: #0b120e;
+    color: #eef2ee;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  button,
+  a,
+  select,
+  input {
+    font-family: inherit;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom hairline scrollbars for overlays */
+.custom-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.custom-scroll::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.custom-scroll::-webkit-scrollbar-thumb {
+  background: rgba(212, 168, 83, 0.35);
+  border-radius: 3px;
+}
+
+.custom-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(212, 168, 83, 0.6);
+}
+
+/* Range input styling for drag & settings */
+input[type="range"].brass-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  outline: none;
+}
+
+input[type="range"].brass-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #d4a853;
+  border: 2px solid #0b120e;
+  cursor: pointer;
+}
+
+input[type="range"].brass-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #d4a853;
+  border: 2px solid #0b120e;
+  cursor: pointer;
+}
+
+/* ==========================================================================
+   Kampung Pisang Mobile-First Safe Area & Portrait/Landscape HUD Architecture
+   ========================================================================== */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --hud-pad-x: 14px;
+  --hud-pad-y: 12px;
+  --crank-size-idle: 104px;
+  --crank-size-fight: 126px;
+  --crank-label-h: 20px;
+  --crank-gap: 12px;
+}
+
+/* Dynamic viewport height lock for mobile browsers, PWAs & iframes */
+html,
+body,
+#root {
+  height: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+}
+
+.kp-hud-shell {
+  height: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  padding-top: max(var(--hud-pad-y), var(--safe-top));
+  padding-right: max(var(--hud-pad-x), var(--safe-right));
+  padding-bottom: max(var(--hud-pad-y), var(--safe-bottom));
+  padding-left: max(var(--hud-pad-x), var(--safe-left));
+}
+
+/* Dedicated unobstructed rotary reel crank overlay (always above HUD chrome, banners & toasts) */
+.kp-crank-layer {
+  position: fixed;
+  right: max(var(--hud-pad-x), var(--safe-right));
+  bottom: max(var(--hud-pad-y), var(--safe-bottom));
+  z-index: 60;
+  pointer-events: none;
+  isolation: isolate;
+}
+
+.kp-crank-interactive {
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.kp-crank-dial {
+  width: var(--crank-size-idle);
+  height: var(--crank-size-idle);
+}
+
+.kp-crank-dial.is-fighting {
+  width: var(--crank-size-fight);
+  height: var(--crank-size-fight);
+}
+
+/* Reserve horizontal space next to bottom-right crank so nothing slides beneath it */
+.kp-crank-reserve-idle {
+  padding-right: calc(var(--crank-size-idle) + var(--crank-gap));
+}
+
+.kp-crank-reserve-fight {
+  padding-right: calc(var(--crank-size-fight) + var(--crank-gap));
+}
+
+/* Position edge Depth/Retrieve rail cleanly above the crank zone */
+.kp-edge-above-crank-idle {
+  bottom: calc(var(--crank-size-idle) + var(--crank-label-h) + max(var(--hud-pad-y), var(--safe-bottom)) + 12px);
+  right: max(var(--hud-pad-x), var(--safe-right));
+}
+
+.kp-edge-above-crank-none {
+  bottom: calc(max(var(--hud-pad-y), var(--safe-bottom)) + 64px);
+  right: max(var(--hud-pad-x), var(--safe-right));
+}
+
+.kp-edge-left-above-walk {
+  bottom: calc(max(var(--hud-pad-y), var(--safe-bottom)) + 54px);
+  left: max(var(--hud-pad-x), var(--safe-left));
+}
+
+/* Toast & offline banners stay strictly below crank z-index and respect safe areas */
+.kp-toast-safe {
+  top: calc(max(var(--hud-pad-y), var(--safe-top)) + 96px);
+  max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 24px);
+  z-index: 40;
+}
+
+.kp-offline-safe {
+  bottom: max(10px, var(--safe-bottom));
+  left: max(10px, var(--safe-left));
+  z-index: 40;
+  max-width: calc(100vw - var(--safe-left) - var(--safe-right) - var(--crank-size-fight) - 28px);
+}
+
+/* Portrait phone layout (menegak) */
+@media (orientation: portrait) and (max-width: 767px) {
+  :root {
+    --hud-pad-x: 10px;
+    --hud-pad-y: 10px;
+    --crank-size-idle: clamp(78px, 22vw, 96px);
+    --crank-size-fight: clamp(92px, 26vw, 114px);
+    --crank-label-h: 18px;
+    --crank-gap: 10px;
+  }
+
+  .kp-crank-keyhint {
+    display: none;
+  }
+
+  /* Guarantee fight & snag banners sit strictly above the bottom-right crank */
+  .kp-dock-row.is-crank-idle {
+    min-height: calc(var(--crank-size-idle) + var(--crank-label-h) + 6px);
+  }
+
+  .kp-dock-row.is-crank-fight {
+    min-height: calc(var(--crank-size-fight) + var(--crank-label-h) + 6px);
+  }
+
+  .kp-fight-banner {
+    width: 100%;
+    max-width: 100%;
+    margin-bottom: 4px;
+    padding: 6px 10px;
+  }
+
+  .kp-snag-banner {
+    width: 100%;
+    max-width: 100%;
+    text-align: center;
+  }
+
+  .kp-aim-strip {
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}
+
+/* Extra-narrow portrait phones (<= 390px wide) */
+@media (orientation: portrait) and (max-width: 390px) {
+  :root {
+    --hud-pad-x: 8px;
+    --hud-pad-y: 8px;
+    --crank-size-idle: 76px;
+    --crank-size-fight: 88px;
+    --crank-label-h: 16px;
+    --crank-gap: 8px;
+  }
+
+  .kp-topbar {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+}
+
+/* Landscape phone / short viewport layout (melintang) */
+@media (orientation: landscape) and (max-height: 520px), (max-height: 460px) {
+  :root {
+    --hud-pad-x: 10px;
+    --hud-pad-y: 6px;
+    --crank-size-idle: clamp(68px, 21dvh, 84px);
+    --crank-size-fight: clamp(78px, 24dvh, 98px);
+    --crank-label-h: 16px;
+    --crank-gap: 10px;
+  }
+
+  .kp-crank-keyhint {
+    display: none;
+  }
+
+  .kp-topbar-btn {
+    height: 30px;
+    width: 30px;
+    min-width: 30px;
+  }
+
+  .kp-topbar-pill {
+    height: 30px;
+  }
+
+  .kp-fight-banner {
+    width: auto;
+    max-width: min(460px, calc(100% - var(--crank-size-fight) - 20px));
+    margin-left: 0;
+    margin-right: calc(var(--crank-size-fight) + var(--crank-gap));
+    padding: 5px 10px;
+  }
+
+  .kp-snag-banner {
+    margin-left: 54px;
+    margin-right: calc(var(--crank-size-idle) + var(--crank-gap));
+    max-width: calc(100% - var(--crank-size-idle) - 70px);
+  }
+
+  .kp-bottom-stack {
+    gap: 4px;
+  }
+
+  .kp-quick-tackle {
+    display: none;
+  }
+
+  .kp-aim-strip-wrap {
+    margin-bottom: 2px;
+  }
+}
+
+/* Medium tablet widths: ensure fight banner never touches bottom-right crank */
+@media (min-width: 768px) and (max-width: 960px) {
+  .kp-fight-banner {
+    margin-left: 0;
+    margin-right: calc(var(--crank-size-fight) + var(--crank-gap));
+    max-width: calc(100% - var(--crank-size-fight) - 20px);
+  }
+}
+
+/* Ultra-short landscape viewports (<= 360px tall) */
+@media (orientation: landscape) and (max-height: 360px) {
+  :root {
+    --crank-size-idle: 64px;
+    --crank-size-fight: 74px;
+    --crank-label-h: 14px;
+  }
+}
+
+/* Hide keyboard shortcut hint on touch devices regardless of orientation */
+@media (pointer: coarse) {
+  .kp-crank-keyhint {
+    display: none;
+  }
+}
+
+/* Wide landscape phones (>= 760px wide) can keep compact quick tackle slots when idle */
+@media (orientation: landscape) and (min-width: 760px) and (max-height: 520px) {
+  .kp-quick-tackle.is-idle-only {
+    display: flex;
+  }
+}
+
+/* ==========================================================================
+   Catch Result Bottom Sheet (keeps upper 60%+ viewport clear for 3D fish)
+   ========================================================================== */
+.kp-catch-overlay {
+  padding-top: max(8px, var(--safe-top));
+  padding-right: max(10px, var(--safe-right));
+  padding-bottom: max(10px, var(--safe-bottom));
+  padding-left: max(10px, var(--safe-left));
+}
+
+.kp-catch-sheet {
+  max-height: 40dvh;
+}
+
+@media (orientation: portrait) and (max-width: 767px) {
+  .kp-catch-sheet {
+    max-height: 42dvh;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 520px), (max-height: 460px) {
+  .kp-catch-sheet {
+    max-height: 39dvh;
+    max-width: 560px;
+  }
+
+  .kp-catch-desc {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   3D Extruded Gameplay Title: "GAME KAMPUNG PISANG" / "BATU GAJAH"
+   ========================================================================== */
+@keyframes kpTitleHover {
+  0%,
+  100% {
+    transform: perspective(560px) rotateX(9deg) translateY(0px);
+  }
+  50% {
+    transform: perspective(560px) rotateX(6deg) translateY(-2px);
+  }
+}
+
+.kp-3d-title-wrap {
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  margin-top: 4px;
+  animation: kpTitleHover 4.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.kp-3d-title-top {
+  font-family: var(--font-display);
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  line-height: 0.96;
+  font-size: clamp(19px, 5.8vw, 31px);
+  color: #ffe899;
+  -webkit-text-stroke: 0.7px #5c3a06;
+  text-shadow:
+    0 1px 0 #d9a030,
+    0 2px 0 #b87c18,
+    0 3px 0 #8d580d,
+    0 4px 0 #663d07,
+    0 5px 0 #422503,
+    0 8px 14px rgba(0, 0, 0, 0.72),
+    0 0 18px rgba(240, 200, 96, 0.34);
+}
+
+.kp-3d-title-sub {
+  font-family: var(--font-display);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  line-height: 1;
+  margin-top: 2px;
+  font-size: clamp(13px, 3.9vw, 20px);
+  color: #9ff7c9;
+  -webkit-text-stroke: 0.55px #0b3b24;
+  text-shadow:
+    0 1px 0 #46b87d,
+    0 2px 0 #268f5a,
+    0 3px 0 #16633c,
+    0 4px 0 #0c3d24,
+    0 6px 12px rgba(0, 0, 0, 0.78),
+    0 0 14px rgba(90, 232, 160, 0.3);
+}
+
+/* Desktop & wide landscape: compact cleanly right under the top edge center */
+@media (min-width: 768px) {
+  .kp-3d-title-wrap {
+    margin-top: 2px;
+  }
+
+  .kp-3d-title-top {
+    font-size: clamp(22px, 2.5vw, 32px);
+  }
+
+  .kp-3d-title-sub {
+    font-size: clamp(14px, 1.5vw, 19px);
+  }
+}
+
+/* Short landscape phones: keep ultra-crisp and compact so horizon stays wide open */
+@media (orientation: landscape) and (max-height: 520px), (max-height: 460px) {
+  .kp-3d-title-wrap {
+    margin-top: 1px;
+  }
+
+  .kp-3d-title-top {
+    font-size: clamp(16px, 4.4dvh, 23px);
+  }
+
+  .kp-3d-title-sub {
+    font-size: clamp(11px, 3dvh, 15px);
+    letter-spacing: 0.14em;
+    margin-top: 1px;
+  }
+
+  .kp-toast-safe {
+    top: calc(max(var(--hud-pad-y), var(--safe-top)) + 74px);
+  }
+}
+
+

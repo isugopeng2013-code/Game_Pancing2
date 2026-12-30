@@ -1,0 +1,6 @@
+{
+  "name": "Kampung Pisang: Angler's Legend",
+  "description": "Realistic 3D fishing simulation inspired by Sungai Kinta and the hidden waters of Kampung Pisang, Batu Gajah, Perak.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

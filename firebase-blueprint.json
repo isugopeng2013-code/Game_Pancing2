@@ -1,0 +1,68 @@
+{
+  "entities": {
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public angler ranking entry containing display name, avatar data/URL, total score, catches, and heaviest fish (strictly zero PII).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID matching the document ID." },
+        "displayName": { "type": "string", "description": "Custom angler display name (2-28 chars)." },
+        "avatarData": { "type": "string", "description": "Preset SVG data URI, compressed JPEG Base64 avatar (<=16000 chars), or HTTPS URL." },
+        "score": { "type": "integer", "description": "Total accumulated leaderboard points (Mata)." },
+        "totalLanded": { "type": "integer", "description": "Total number of fish/creatures landed." },
+        "heaviestKg": { "type": "number", "description": "Heaviest catch weight in kilograms." },
+        "bestFishName": { "type": "string", "description": "Local species name of the heaviest catch." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "avatarData",
+        "score",
+        "totalLanded",
+        "heaviestKg",
+        "bestFishName",
+        "updatedAt"
+      ]
+    },
+    "PlayerProgressDoc": {
+      "title": "PlayerProgressDoc",
+      "description": "Private owner-only progress snapshot synced for the authenticated player.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID matching the document ID." },
+        "displayName": { "type": "string", "description": "Custom angler display name (2-28 chars)." },
+        "avatarData": { "type": "string", "description": "Preset SVG data URI, compressed JPEG Base64 avatar (<=16000 chars), or HTTPS URL." },
+        "totalScore": { "type": "integer", "description": "Total accumulated points." },
+        "coinsRm": { "type": "integer", "description": "Current wallet balance in RM." },
+        "totalLanded": { "type": "integer", "description": "Total landed fish/creatures." },
+        "heaviestKg": { "type": "number", "description": "Heaviest catch weight in kilograms." },
+        "bestFishName": { "type": "string", "description": "Local name of heaviest catch." },
+        "selectedLocationId": { "type": "string", "description": "ID of last selected Kampung Pisang location." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "avatarData",
+        "totalScore",
+        "coinsRm",
+        "totalLanded",
+        "heaviestKg",
+        "bestFishName",
+        "selectedLocationId",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Publicly readable leaderboard entries ranked by score descending; writable only by the verified owner matching userId."
+    },
+    "/players/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerProgressDoc" },
+      "description": "Owner-only player progress snapshot; readable and writable only by the verified owner matching userId."
+    }
+  }
+}

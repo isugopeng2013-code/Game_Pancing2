@@ -1,0 +1,142 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===== Helper Functions =====
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidAvatarData(val) {
+      return val is string
+        && val.size() >= 1
+        && val.size() <= 16000
+        && (
+          val.matches('^data:image/(jpeg|png|svg\\+xml).*')
+          || val.matches('^https://.*')
+          || val.matches('^/assets/.*')
+        );
+    }
+
+    function isValidDisplayName(val) {
+      return val is string && val.size() >= 2 && val.size() <= 28;
+    }
+
+    function isValidLeaderboardEntry(data, userId) {
+      return data.uid == userId
+        && isValidDisplayName(data.displayName)
+        && isValidAvatarData(data.avatarData)
+        && data.score is int && data.score >= 0 && data.score <= 100000000
+        && data.totalLanded is int && data.totalLanded >= 0 && data.totalLanded <= 1000000
+        && (data.heaviestKg is int || data.heaviestKg is float)
+        && data.heaviestKg >= 0 && data.heaviestKg <= 500
+        && data.bestFishName is string && data.bestFishName.size() >= 1 && data.bestFishName.size() <= 60
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPlayerDoc(data, userId) {
+      return data.uid == userId
+        && isValidDisplayName(data.displayName)
+        && isValidAvatarData(data.avatarData)
+        && data.totalScore is int && data.totalScore >= 0 && data.totalScore <= 100000000
+        && data.coinsRm is int && data.coinsRm >= 0 && data.coinsRm <= 100000000
+        && data.totalLanded is int && data.totalLanded >= 0 && data.totalLanded <= 1000000
+        && (data.heaviestKg is int || data.heaviestKg is float)
+        && data.heaviestKg >= 0 && data.heaviestKg <= 500
+        && data.bestFishName is string && data.bestFishName.size() >= 1 && data.bestFishName.size() <= 60
+        && data.selectedLocationId is string && isValidId(data.selectedLocationId)
+        && data.updatedAt == request.time;
+    }
+
+    // ===== Public Leaderboard (Zero PII) =====
+    match /leaderboard/{userId} {
+      allow get: if isValidId(userId);
+      allow list: if resource.data.score is int
+        && resource.data.score >= 0
+        && resource.data.displayName is string
+        && resource.data.displayName.size() >= 2;
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isVerified()
+        && incoming().keys().hasAll([
+          'uid', 'displayName', 'avatarData', 'score',
+          'totalLanded', 'heaviestKg', 'bestFishName', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'uid', 'displayName', 'avatarData', 'score',
+          'totalLanded', 'heaviestKg', 'bestFishName', 'updatedAt'
+        ])
+        && isValidLeaderboardEntry(incoming(), userId);
+
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isVerified()
+        && incoming().uid == existing().uid
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'uid', 'displayName', 'avatarData', 'score',
+          'totalLanded', 'heaviestKg', 'bestFishName', 'updatedAt'
+        ])
+        && isValidLeaderboardEntry(incoming(), userId);
+
+      allow delete: if isValidId(userId) && isOwner(userId) && isVerified();
+    }
+
+    // ===== Owner-Only Player Progress Snapshot =====
+    match /players/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if isValidId(userId) && isOwner(userId);
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isVerified()
+        && incoming().keys().hasAll([
+          'uid', 'displayName', 'avatarData', 'totalScore', 'coinsRm',
+          'totalLanded', 'heaviestKg', 'bestFishName', 'selectedLocationId', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'uid', 'displayName', 'avatarData', 'totalScore', 'coinsRm',
+          'totalLanded', 'heaviestKg', 'bestFishName', 'selectedLocationId', 'updatedAt'
+        ])
+        && isValidPlayerDoc(incoming(), userId);
+
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isVerified()
+        && incoming().uid == existing().uid
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'uid', 'displayName', 'avatarData', 'totalScore', 'coinsRm',
+          'totalLanded', 'heaviestKg', 'bestFishName', 'selectedLocationId', 'updatedAt'
+        ])
+        && isValidPlayerDoc(incoming(), userId);
+
+      allow delete: if isValidId(userId) && isOwner(userId) && isVerified();
+    }
+
+    // ===== Default Deny Catch-All =====
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
