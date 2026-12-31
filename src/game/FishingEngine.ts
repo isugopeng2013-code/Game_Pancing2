@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { audioEngine } from './audio';
-import { AnglerModelHandle, AnglerPose, createFishermanModel } from './characters';
+import { ANGLER_FACING_YAW, AnglerModelHandle, AnglerPose, createFishermanModel } from './characters';
 import {
   CHARACTERS,
   FISH_LIST,
@@ -75,6 +75,7 @@ export interface EngineCallbacks {
   onCatch: (payload: LiveCatchPayload) => void;
   onCastComplete: () => void;
   onLineBrokenOrLost: (reason: 'lost' | 'snapped', fishName: string | null) => void;
+  onFallIn?: (fishName: string | null, penaltyRm: number) => void;
   onContextLost?: () => void;
 }
 
@@ -250,6 +251,14 @@ export class FishingEngine {
   // Angler position & controls
   private anglerX = 0;
   private anglerZ = 0.95;
+  private readonly anglerBaseZ = 0.95;
+  private balance = 1.0; // 0..1 footing balance during tug-of-war
+  private tugLean = 0; // -1 (leaning back pulling) .. +1 (dragged forward toward edge)
+  private pullBackActive = false;
+  private pullBackVibeCooldown = 0;
+  private balanceWarnCooldown = 0;
+  private fallTimer = 0;
+  private readonly fallDuration = 3.2;
   private walkInput = 0; // -1, 0, +1
   private keys = new Set<string>();
   private aimX = 0;
@@ -529,6 +538,11 @@ export class FishingEngine {
       this.setAimPreset('kanan');
     } else if (e.code === 'KeyG' && (this.phase === 'idle' || this.phase === 'charging')) {
       this.aimAtGap();
+    } else if (
+      (e.code === 'KeyB' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') &&
+      this.phase === 'fighting'
+    ) {
+      this.setPullBack(true);
     }
   };
 
@@ -541,8 +555,18 @@ export class FishingEngine {
       this.easeKeyActive = false;
     } else if (e.code === 'KeyR' || e.code === 'ArrowUp') {
       this.crankKeyActive = false;
+    } else if (e.code === 'KeyB' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+      this.setPullBack(false);
     }
   };
+
+  private resetAnglerOrientation(resetFlex = false): void {
+    this.tugLean = 0;
+    this.anglerZ = this.anglerBaseZ;
+    if (!this.angler) return;
+    this.angler.root.position.set(this.anglerX, JETTY_DECK_Y, this.anglerZ);
+    this.angler.resetOrientation(resetFlex);
+  }
 
   private rebuildAngler(): void {
     if (this.angler) {
@@ -552,10 +576,9 @@ export class FishingEngine {
     const rod = getRod(this.rodId);
     const reel = getReel(this.reelId);
     this.angler = createFishermanModel(charSpec, rod, reel, this.maxAnisotropy);
-    // Stand facing the river (-Z)
-    this.angler.root.position.set(this.anglerX, JETTY_DECK_Y, this.anglerZ);
-    this.angler.root.rotation.y = Math.PI;
+    // Stand upright facing the river (-Z)
     this.angler.setFirstPersonVisibility(this.engineMode === 'playing' && this.cameraMode === 'first');
+    this.resetAnglerOrientation(true);
     this.scene.add(this.angler.root);
   }
 
@@ -1013,6 +1036,17 @@ export class FishingEngine {
     this.walkInput = dir;
   }
 
+  public setPullBack(active: boolean): void {
+    this.pullBackActive = active && this.phase === 'fighting';
+    if (this.pullBackActive) {
+      haptics.pullBack(this.settings.hapticsEnabled);
+    }
+  }
+
+  public triggerShake(intensity = 0.58): void {
+    this.screenShake = Math.max(this.screenShake, Math.max(0, Math.min(1.2, intensity)));
+  }
+
   public adjustDrag(delta: number): void {
     this.dragLevel = THREE.MathUtils.clamp(this.dragLevel + delta, 0.1, 1.0);
     this.emitHud();
@@ -1094,7 +1128,12 @@ export class FishingEngine {
     this.jumpPeakSplashed = false;
     this.jumpRecoveryTimer = 0;
     this.currentFightCue = 'Meronta Kuat!';
-    this.screenShake = 0.34;
+    this.balance = 1.0;
+    this.tugLean = 0.25;
+    this.pullBackActive = false;
+    this.anglerZ = this.anglerBaseZ;
+    this.balanceWarnCooldown = 0.4;
+    this.screenShake = 0.54;
     this.fightStage = 'hookset';
     this.fightWarning = 'thrash';
     this.warningIntensity = 0.65;
@@ -1179,6 +1218,10 @@ export class FishingEngine {
     this.currentFightCue = null;
     this.crankKeyActive = false;
     this.easeKeyActive = false;
+    this.pullBackActive = false;
+    this.balance = 1.0;
+    this.fallTimer = 0;
+    this.resetAnglerOrientation(true);
     this.crankTickAccum = 0;
     this.tension = 0;
     this.castPower = 0;
@@ -1276,6 +1319,8 @@ export class FishingEngine {
     this.currentFightCue = null;
     this.crankKeyActive = false;
     this.easeKeyActive = false;
+    this.pullBackActive = false;
+    this.balance = 1.0;
     this.tension = 0;
     this.lineMat.color.copy(this.baseLineColor);
     this.env.bobberGroup.visible = false;
@@ -1286,6 +1331,7 @@ export class FishingEngine {
 
     // Show celebratory 3D fish held up cleanly above the bottom sheet (keep angler visible even in 1P)!
     this.angler?.setFirstPersonVisibility(false);
+    this.resetAnglerOrientation(true);
     if (this.caughtDisplayMesh) this.scene.remove(this.caughtDisplayMesh);
     const trophy = createFishModel(fish.species.id, 0.86, this.maxAnisotropy);
     trophy.group.position.set(this.anglerX, JETTY_DECK_Y + 1.32, this.anglerZ - 0.56);
@@ -1349,6 +1395,9 @@ export class FishingEngine {
     this.currentFightCue = null;
     this.crankKeyActive = false;
     this.easeKeyActive = false;
+    this.pullBackActive = false;
+    this.balance = 1.0;
+    this.resetAnglerOrientation(true);
     this.tension = 0;
     this.lineMat.color.copy(this.baseLineColor);
     this.env.bobberGroup.visible = false;
@@ -1359,6 +1408,57 @@ export class FishingEngine {
       this.hookedFish = null;
     }
     this.callbacks.onLineBrokenOrLost(reason, fishName);
+    this.emitHud();
+  }
+
+  private triggerFallInRiver(): void {
+    const fishName = this.hookedFish?.species.localName ?? null;
+    const penaltyRm = this.hookedFish ? (this.hookedFish.species.difficulty === 3 ? 10 : 6) : 5;
+    this.phase = 'fallen';
+    this.fallTimer = 0;
+    this.isReeling = false;
+    this.rawCrankInput = 0;
+    this.crankVelocity = 0;
+    this.crankResistance = 0;
+    this.backTorqueRadS = 0;
+    this.dragSlipIntensity = 0;
+    this.lineVibration = 0;
+    this.fightWarning = 'none';
+    this.warningIntensity = 0;
+    this.fightStage = 'idle';
+    this.snagActive = false;
+    this.snagObstacleLabel = null;
+    this.snagSeverity = 0;
+    this.thrashActive = false;
+    this.thrashIntensity = 0;
+    this.jumpActive = false;
+    this.jumpTimer = 0;
+    this.jumpRecoveryTimer = 0;
+    this.currentFightCue = 'TERGOLEK KE SUNGAI!';
+    this.crankKeyActive = false;
+    this.easeKeyActive = false;
+    this.pullBackActive = false;
+    this.balance = 0;
+    this.tugLean = 1;
+    this.tension = 0;
+    this.lineMat.color.copy(this.baseLineColor);
+    this.env.bobberGroup.visible = false;
+    this.fishingLine.visible = false;
+    if (this.hookedFish) {
+      this.hookedFish.model.group.rotation.set(0, 0, 0);
+      this.hookedFish.state = 'patrol';
+      this.hookedFish = null;
+    }
+    // Keep angler visible during the hilarious fall!
+    this.angler?.setFirstPersonVisibility(false);
+    this.screenShake = 1.15;
+    audioEngine.playBigFallSplash();
+    haptics.fallIn(this.settings.hapticsEnabled);
+    this.spawnSplashDrops(this.anglerX, -0.65, 42, 2.35);
+    this.spawnRipple(this.anglerX, -0.65, 6.2, 2.6);
+    this.spawnRipple(this.anglerX + 0.35, -0.85, 4.4, 2.1);
+    this.statusText = 'Alamak! Tergolek masuk sungai la kome!';
+    this.callbacks.onFallIn?.(fishName, penaltyRm);
     this.emitHud();
   }
 
@@ -1397,6 +1497,11 @@ export class FishingEngine {
       fishJumping: this.jumpActive,
       fishThrashing: this.thrashActive && this.thrashIntensity > 0.35,
       fightCue: this.currentFightCue,
+      balance: this.balance,
+      tugLean: this.tugLean,
+      isPullingBack: this.pullBackActive,
+      fallEdgeProgress: THREE.MathUtils.clamp((this.anglerBaseZ - this.anglerZ) / 0.79, 0, 1),
+      penaltyCooldownSec: this.phase === 'fallen' ? Math.max(0, this.fallDuration - this.fallTimer) : 0,
       activeFishCount: this.activeFish.length,
     });
   }
@@ -1516,7 +1621,7 @@ export class FishingEngine {
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) moveDir += 1;
     moveDir = THREE.MathUtils.clamp(moveDir, -1, 1);
 
-    if (this.engineMode === 'playing' && moveDir !== 0 && this.phase !== 'caught') {
+    if (this.engineMode === 'playing' && moveDir !== 0 && this.phase !== 'caught' && this.phase !== 'fallen') {
       this.anglerX = THREE.MathUtils.clamp(this.anglerX + moveDir * dt * 2.5, -3.5, 3.5);
       this.angler?.root.position.set(this.anglerX, JETTY_DECK_Y, this.anglerZ);
     }
@@ -1741,6 +1846,7 @@ export class FishingEngine {
           this.statusText = 'SENTAP! Tekan butang SENTAP sekarang!';
           audioEngine.playBiteAlert();
           haptics.strike(this.settings.hapticsEnabled);
+          this.screenShake = Math.max(this.screenShake, 0.44);
           this.spawnRipple(this.bobberPos.x, this.bobberPos.z, 4.4, 1.5);
           this.spawnSplashDrops(this.bobberPos.x, this.bobberPos.z, 14, 1.1);
           this.emitHud();
@@ -2331,30 +2437,132 @@ export class FishingEngine {
         this.slackTimer = Math.max(0, this.slackTimer - dt);
       }
 
-      const curDist = this.getLineDistance();
-      if (curDist <= 2.45 && (!this.fishSurging || isTired) && !this.jumpActive) {
-        this.completeCatch();
-      } else if (curDist <= 3.8 && !this.jumpActive) {
-        this.statusText = `${fish.species.localName} sudah penat di tepi tebing! Tekan SAUK IKAN!`;
-      } else if (this.jumpActive) {
-        this.statusText = `${fish.species.localName} meloncat! Kendur sekejap, karau semula bila jatuh!`;
-      } else if (this.fightWarning === 'snag') {
-        this.statusText = `Tali bergesel pada ${this.snagObstacleLabel ?? 'halangan'}! Gerak kiri/kanan (A/D) atau longgar (Space).`;
-      } else if (this.fightWarning === 'snap') {
-        this.statusText = `Risiko putus! Perlahan kayuhan atau turun brek (${fish.species.localName}).`;
-      } else if (this.fightWarning === 'slack') {
-        this.statusText = `Kendur sekejap! Pusing mesin ikut jam untuk kekalkan ${fish.species.localName}.`;
-      } else if (this.fightWarning === 'thrash') {
-        this.statusText = `${fish.species.localName} meronta kuat! Tahan tegangan stabil.`;
-      } else if (isStrongSurge) {
-        this.statusText =
-          this.dragSlipIntensity > 0.45
-            ? `${fish.species.localName} merentap brek kuat! Tahan atau longgarkan!`
-            : `${fish.species.localName} sedang memecut! Kawal brek mesin.`;
-      } else if (isTired) {
-        this.statusText = `${fish.species.localName} semakin letih! Pusing mesin ikut jam untuk naikkan!`;
+      // === TUG-OF-WAR (TARIK DEPAN-BELAKANG) & FALL-IN RISK ===
+      const monsterScale =
+        0.55 +
+        (fish.species.difficulty === 3 ? 0.52 : fish.species.difficulty === 2 ? 0.24 : 0.0) +
+        (isBonusCreature ? 0.35 : 0) +
+        Math.min(0.65, fish.weightKg / 22);
+      const fishTugForce =
+        monsterScale *
+        (this.fishSurging ? 0.92 : 0.24) *
+        (0.45 + this.fishStamina * 0.55) +
+        (this.thrashActive ? this.thrashIntensity * 0.34 : 0) +
+        (this.jumpActive ? 0.22 : 0);
+
+      const playerBraceForce = this.pullBackActive ? 0.92 : 0.0;
+      const netForwardPull = fishTugForce - playerBraceForce;
+
+      // Physically lean angler forward/back & slide along the jetty deck!
+      const targetLean = this.pullBackActive
+        ? THREE.MathUtils.clamp(-0.78 + fishTugForce * 0.32, -0.95, 0.25)
+        : THREE.MathUtils.clamp(netForwardPull * 0.95, -0.1, 1.0);
+      this.tugLean = THREE.MathUtils.lerp(this.tugLean, targetLean, Math.min(1, dt * 6.5));
+
+      const slideSpeed = netForwardPull > 0
+        ? netForwardPull * 0.34
+        : this.pullBackActive
+          ? -0.52
+          : -0.12;
+      this.anglerZ = THREE.MathUtils.clamp(this.anglerZ + slideSpeed * dt, 0.14, 1.28);
+      if (this.angler) {
+        this.angler.root.position.set(this.anglerX, JETTY_DECK_Y, this.anglerZ);
+        this.angler.root.rotation.order = 'YXZ';
+        this.angler.root.rotation.set(0, ANGLER_FACING_YAW, 0);
+      }
+
+      // Drain Balance when dragged forward or during strong surges; recover when holding TARIK BELAKANG
+      const balanceDelta = this.pullBackActive
+        ? 0.38 - (this.fishSurging ? 0.14 : 0)
+        : -(Math.max(0, fishTugForce - 0.18) * 0.28 + (this.anglerZ < 0.42 ? 0.18 : 0)) + 0.05;
+      this.balance = THREE.MathUtils.clamp(this.balance + balanceDelta * dt, 0, 1);
+
+      // Pulling back adds a slight heroic tension boost + tires fish faster!
+      if (this.pullBackActive) {
+        this.tension = Math.min(1, this.tension + dt * 0.11);
+        this.fishStamina = Math.max(0.05, this.fishStamina - dt * 0.038);
+        this.pullBackVibeCooldown -= dt;
+        if (this.pullBackVibeCooldown <= 0) {
+          this.pullBackVibeCooldown = 0.26;
+          haptics.pullBack(this.settings.hapticsEnabled);
+        }
+      }
+
+      // Danger feedback when about to tumble off the jetty
+      this.balanceWarnCooldown -= dt;
+      if ((this.balance < 0.34 || this.anglerZ < 0.36) && this.balanceWarnCooldown <= 0) {
+        this.balanceWarnCooldown = 0.55;
+        haptics.balanceWarn(this.settings.hapticsEnabled);
+        this.screenShake = Math.max(this.screenShake, 0.32);
+        this.currentFightCue = 'AWAS JATUH! TARIK!';
+      }
+
+      if (this.balance <= 0.005 || this.anglerZ <= 0.16) {
+        this.triggerFallInRiver();
+        // Skip rest of fight logic this tick
       } else {
-        this.statusText = `Karau ${fish.species.localName} masuk dengan tenang!`;
+        const curDist = this.getLineDistance();
+        if (curDist <= 2.45 && (!this.fishSurging || isTired) && !this.jumpActive) {
+          this.completeCatch();
+        } else if (curDist <= 3.8 && !this.jumpActive) {
+          this.statusText = `${fish.species.localName} sudah penat di tepi tebing! Tekan SAUK IKAN!`;
+        } else if (this.balance < 0.35 || this.anglerZ < 0.38) {
+          this.statusText = `AWAS! Imbangan goyah — tahan butang TARIK BELAKANG!`;
+        } else if (this.jumpActive) {
+          this.statusText = `${fish.species.localName} meloncat! Kendur sekejap, karau semula bila jatuh!`;
+        } else if (this.fightWarning === 'snag') {
+          this.statusText = `Tali bergesel pada ${this.snagObstacleLabel ?? 'halangan'}! Gerak kiri/kanan (A/D) atau longgar (Space).`;
+        } else if (this.fightWarning === 'snap') {
+          this.statusText = `Risiko putus! Perlahan kayuhan atau turun brek (${fish.species.localName}).`;
+        } else if (this.fightWarning === 'slack') {
+          this.statusText = `Kendur sekejap! Pusing mesin ikut jam untuk kekalkan ${fish.species.localName}.`;
+        } else if (this.fightWarning === 'thrash') {
+          this.statusText = `${fish.species.localName} meronta kuat! Tahan tegangan stabil.`;
+        } else if (isStrongSurge) {
+          this.statusText =
+            this.dragSlipIntensity > 0.45
+              ? `${fish.species.localName} merentap brek kuat! Tahan TARIK BELAKANG!`
+              : `${fish.species.localName} sedang memecut! Kawal brek mesin.`;
+        } else if (isTired) {
+          this.statusText = `${fish.species.localName} semakin letih! Pusing mesin ikut jam untuk naikkan!`;
+        } else {
+          this.statusText = `Karau ${fish.species.localName} masuk dengan tenang!`;
+        }
+      }
+    } else if (this.phase === 'fallen') {
+      pose = 'fall';
+      this.fallTimer += dt;
+      const t = Math.min(1, this.fallTimer / 0.65);
+      // Launch forward over edge and plunge into river — keep yaw anchored at ANGLER_FACING_YAW & pitch clamped!
+      if (this.fallTimer < 0.65) {
+        const y = THREE.MathUtils.lerp(JETTY_DECK_Y, -0.35, t * t) + Math.sin(t * Math.PI) * 0.45;
+        const z = THREE.MathUtils.lerp(0.16, -0.85, t);
+        const fallPitch = THREE.MathUtils.clamp(t * 0.36, 0, 0.36);
+        const fallYaw = ANGLER_FACING_YAW + THREE.MathUtils.clamp(Math.sin(this.elapsedTime * 10) * 0.14, -0.18, 0.18);
+        const fallRoll = THREE.MathUtils.clamp(Math.sin(t * Math.PI) * 0.18, -0.22, 0.22);
+        if (this.angler) {
+          this.angler.root.position.set(this.anglerX, y, z);
+          this.angler.root.rotation.order = 'YXZ';
+          this.angler.root.rotation.set(fallPitch, fallYaw, fallRoll);
+        }
+      } else {
+        // Bob upright in the water with splashes until climbing back up
+        const bobY = -0.35 + Math.sin(this.elapsedTime * 9.5) * 0.12;
+        const bobPitch = THREE.MathUtils.clamp(0.18 + Math.sin(this.elapsedTime * 6) * 0.08, 0.08, 0.28);
+        const bobYaw = ANGLER_FACING_YAW + THREE.MathUtils.clamp(Math.sin(this.elapsedTime * 7) * 0.14, -0.18, 0.18);
+        const bobRoll = THREE.MathUtils.clamp(Math.sin(this.elapsedTime * 9) * 0.16, -0.22, 0.22);
+        if (this.angler) {
+          this.angler.root.position.set(this.anglerX, bobY, -0.85);
+          this.angler.root.rotation.order = 'YXZ';
+          this.angler.root.rotation.set(bobPitch, bobYaw, bobRoll);
+        }
+        if (Math.random() < dt * 7) {
+          this.spawnSplashDrops(this.anglerX, -0.85, 4, 0.85);
+          this.spawnRipple(this.anglerX, -0.85, 2.2, 1.0);
+        }
+      }
+      if (this.fallTimer >= this.fallDuration) {
+        this.resetToIdle();
       }
     } else if (this.phase === 'caught') {
       pose = 'celebrate';
@@ -2376,7 +2584,8 @@ export class FishingEngine {
       this.castPower,
       reelAngVel,
       moveDir,
-      tipVib
+      tipVib,
+      this.tugLean
     );
     this.updateFishingLine(dt);
 
@@ -2513,6 +2722,17 @@ export class FishingEngine {
           : 49;
     }
 
+    // Dramatic camera pullback when angler tumbles into the river so the whole splash is visible!
+    if (this.phase === 'fallen') {
+      targetX = this.anglerX + 2.45;
+      targetY = 2.05;
+      targetZ = 2.65;
+      lookX = this.anglerX;
+      lookY = 0.25;
+      lookZ = -0.65;
+      targetFov = 56;
+    }
+
     const k = 1 - Math.exp(-5.2 * dt);
     this.camPos.x = THREE.MathUtils.lerp(this.camPos.x, targetX, k);
     this.camPos.y = THREE.MathUtils.lerp(this.camPos.y, targetY, k);
@@ -2522,13 +2742,15 @@ export class FishingEngine {
     this.camLook.y = THREE.MathUtils.lerp(this.camLook.y, lookY, k);
     this.camLook.z = THREE.MathUtils.lerp(this.camLook.z, lookZ, k);
 
-    // Punchy continuous fight shake proportional to tension, surge runs, drag slip & crank speed
+    // Punchy continuous fight shake proportional to tension, surge runs, drag slip, low balance & crank speed
     const fightMicroShake =
       this.phase === 'fighting'
-        ? this.tension * 0.048 +
-          (this.fishSurging ? 0.068 : 0) +
-          this.dragSlipIntensity * 0.055 +
-          Math.min(1, Math.abs(this.crankVelocity) / 14) * 0.022
+        ? this.tension * 0.072 +
+          (this.fishSurging ? 0.11 : 0) +
+          this.dragSlipIntensity * 0.085 +
+          (this.balance < 0.35 ? (0.35 - this.balance) * 0.25 : 0) +
+          (this.pullBackActive ? 0.045 : 0) +
+          Math.min(1, Math.abs(this.crankVelocity) / 14) * 0.028
         : 0;
     const totalShake = this.screenShake + fightMicroShake;
 
@@ -2538,12 +2760,15 @@ export class FishingEngine {
         this.camPos.y + (Math.random() - 0.5) * totalShake,
         this.camPos.z
       );
-      this.screenShake *= Math.exp(-8 * dt);
+      this.screenShake *= Math.exp(-6.2 * dt);
     } else {
       this.camera.position.copy(this.camPos);
     }
 
     this.camera.lookAt(this.camLook);
+    if (totalShake > 0.04) {
+      this.camera.rotation.z += (Math.random() - 0.5) * Math.min(0.14, totalShake * 0.14);
+    }
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, k);
       this.camera.updateProjectionMatrix();

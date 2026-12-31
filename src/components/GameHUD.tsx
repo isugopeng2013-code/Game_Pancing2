@@ -44,6 +44,8 @@ interface GameHUDProps {
   onCrankVelocity: (radPerSec: number) => void;
   onEaseStart: () => void;
   onEaseStop: () => void;
+  onPullBackStart: () => void;
+  onPullBackStop: () => void;
   onLandFish: () => void;
   onRetrieve: () => void;
   onAdjustDrag: (delta: number) => void;
@@ -74,6 +76,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onCrankVelocity,
   onEaseStart,
   onEaseStop,
+  onPullBackStart,
+  onPullBackStop,
   onLandFish,
   onRetrieve,
   onAdjustDrag,
@@ -114,6 +118,15 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const isFighting = hud.phase === 'fighting' || hud.phase === 'landing';
   const isWaiting = hud.phase === 'floating' || hud.phase === 'nibble';
   const showCrank = isWaiting || hud.phase === 'fighting';
+  const balanceVal = hud.balance ?? 1;
+  const balancePct = Math.round(balanceVal * 100);
+  const balanceColor =
+    balanceVal < 0.34
+      ? 'bg-red-500 animate-pulse'
+      : balanceVal < 0.62
+        ? 'bg-amber-400'
+        : 'bg-sky-400';
+  const edgePct = Math.round((hud.fallEdgeProgress ?? 0) * 100);
   const crankReserveClass =
     hud.phase === 'fighting'
       ? 'kp-crank-reserve-fight'
@@ -251,6 +264,21 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   style={{ width: `${Math.round(hud.biteTimeLeft * 100)}%` }}
                 />
               </div>
+            </div>
+          )}
+
+          {hud.phase === 'fallen' && (
+            <div className="pointer-events-none mx-4 max-w-sm rounded-xl border-2 border-sky-300/80 bg-[#0b1b26]/94 px-5 py-4 text-center shadow-2xl">
+              <div className="font-display text-2xl sm:text-3xl font-bold tracking-wide text-sky-200 animate-bounce">
+                TERGOLEK KE SUNGAI!
+              </div>
+              <p className="mt-1 text-xs sm:text-sm font-semibold text-[#f0cb78]">
+                &ldquo;Alamak! Tergolek masuk sungai la kome!&rdquo;
+              </p>
+              <p className="mt-1.5 font-mono-num text-[11px] text-sky-100/85">
+                Umpan hanyut · Naik semula ke jeti dalam{' '}
+                {Math.max(1, Math.ceil(hud.penaltyCooldownSec ?? 1))}s
+              </p>
             </div>
           )}
         </div>
@@ -400,9 +428,27 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 {hud.lineDistanceM.toFixed(1)} m · {tensionPct}%
               </span>
             </div>
+            <div className="mt-1 flex items-center justify-between text-[10px] text-[#aeb9b0]">
+              <span>Ketegangan Tali</span>
+              <span className="font-mono-num">{tensionPct}%</span>
+            </div>
             <div className="h-2.5 w-full overflow-hidden rounded bg-black/60 border border-white/10">
               <div className={`h-full transition-all duration-75 ${tensionColor}`} style={{ width: `${tensionPct}%` }} />
             </div>
+
+            {/* Balance (Imbangan) bar for Tug-of-War & Jetty Edge Risk */}
+            <div className="mt-1.5 flex items-center justify-between text-[10px]">
+              <span className={balanceVal < 0.34 ? 'font-bold text-red-300 animate-pulse' : 'text-sky-200'}>
+                Imbangan{edgePct > 65 ? ' · Hujung Jeti!' : ''}
+              </span>
+              <span className={`font-mono-num font-semibold ${balanceVal < 0.34 ? 'text-red-300' : 'text-sky-200'}`}>
+                {balancePct}%
+              </span>
+            </div>
+            <div className="mt-0.5 h-2 w-full overflow-hidden rounded bg-black/60 border border-white/10">
+              <div className={`h-full transition-all duration-75 ${balanceColor}`} style={{ width: `${balancePct}%` }} />
+            </div>
+
             <div className="mt-1 flex items-center justify-between text-[10px] text-[#aeb9b0]">
               <span>
                 Tenaga Ikan
@@ -634,6 +680,36 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             <span className="font-mono-num text-[9px] sm:text-[10px] font-semibold leading-none mt-0.5">
               {hud.targetDepthM.toFixed(1)}m
             </span>
+          </button>
+        </div>
+      )}
+
+      {/* Left-Side Pull-Back (TARIK BELAKANG) Hold Button during fights — completely clear of the z-60 crank! */}
+      {hud.phase === 'fighting' && (
+        <div className="kp-edge-left-above-walk pointer-events-auto fixed z-30">
+          <button
+            type="button"
+            onPointerDown={onPullBackStart}
+            onPointerUp={onPullBackStop}
+            onPointerLeave={onPullBackStop}
+            onPointerCancel={onPullBackStop}
+            title="Tahan untuk tarik badan ke belakang (B / Shift)"
+            className={`relative flex h-14 w-16 sm:h-16 sm:w-20 flex-col items-center justify-center rounded-xl border-2 px-1 text-center shadow-xl transition-transform active:scale-95 cursor-pointer select-none touch-none ${
+              hud.isPullingBack
+                ? 'border-sky-300 bg-sky-600/90 text-white'
+                : balanceVal < 0.38
+                  ? 'border-red-400 bg-[#7a1e18]/95 text-red-100 animate-pulse'
+                  : 'border-[#f0cb78]/85 bg-[#13221a]/92 text-[#f0cb78]'
+            }`}
+          >
+            <span className="hidden sm:block absolute -top-2 left-1 rounded border border-white/25 bg-[#1a221c] px-1 text-[9px] font-mono font-bold text-[#f0cb78]">
+              B
+            </span>
+            <ChevronLeft className="w-4 h-4 rotate-90 sm:rotate-0" />
+            <span className="font-display text-[11px] sm:text-xs font-bold leading-none tracking-wide uppercase">
+              Tarik
+            </span>
+            <span className="text-[8.5px] leading-tight opacity-90">Belakang</span>
           </button>
         </div>
       )}

@@ -465,4 +465,127 @@ body,
   }
 }
 
+/* ==========================================================================
+   Funny Animated "Muka Wek Gelak" Overlay
+   ========================================================================== */
+@keyframes kpWekPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.45) rotate(-8deg) translateY(-16px);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.08) rotate(3deg) translateY(2px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg) translateY(0);
+  }
+}
 
+@keyframes kpWekWobble {
+  0%, 100% {
+    transform: rotate(-4deg) scale(1);
+  }
+  50% {
+    transform: rotate(4deg) scale(1.05);
+  }
+}
+
+@keyframes kpTongueWag {
+  0%, 100% {
+    transform: rotate(-8deg) translateY(0px);
+  }
+  50% {
+    transform: rotate(8deg) translateY(2px);
+  }
+}
+
+@keyframes kpTearBounce {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+    opacity: 0.95;
+  }
+  50% {
+    transform: translateY(5px) scale(1.1);
+    opacity: 1;
+  }
+}
+
+.kp-wek-card {
+  animation: kpWekPop 0.34s cubic-bezier(0.22, 1.35, 0.45, 1) forwards;
+}
+
+.kp-wek-face {
+  animation: kpWekWobble 0.42s ease-in-out infinite;
+  transform-origin: center center;
+}
+
+.kp-wek-tongue {
+  animation: kpTongueWag 0.24s ease-in-out infinite;
+}
+
+.kp-wek-tear {
+  animation: kpTearBounce 0.48s ease-in-out infinite;
+}
+
+.kp-wek-tear-delay {
+  animation-delay: 0.16s;
+}
+
+/* ==========================================================================
+   Comic Shout Burst: "DALCA, DALCA KOMEE!!"
+   ========================================================================== */
+@keyframes kpDalcaPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.32) rotate(-14deg) translateY(14px);
+  }
+  18% {
+    opacity: 1;
+    transform: scale(1.14) rotate(5deg) translateY(-4px);
+  }
+  34% {
+    transform: scale(0.96) rotate(-3deg) translateY(1px);
+  }
+  48% {
+    transform: scale(1.04) rotate(2deg) translateY(0);
+  }
+  82% {
+    opacity: 1;
+    transform: scale(1) rotate(-1deg) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.08) rotate(3deg) translateY(-14px);
+  }
+}
+
+@keyframes kpDalcaJitter {
+  0%, 100% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(-1.5px, 1px);
+  }
+  50% {
+    transform: translate(1.5px, -1px);
+  }
+  75% {
+    transform: translate(-1px, -1.5px);
+  }
+}
+
+.kp-dalca-burst {
+  animation: kpDalcaPop 1.85s cubic-bezier(0.22, 1.35, 0.45, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.kp-dalca-text {
+  -webkit-text-stroke: 1.5px #3d1600;
+  text-shadow:
+    0 2px 0 #7a2600,
+    0 4px 0 #3d1600,
+    0 6px 14px rgba(0, 0, 0, 0.55);
+  animation: kpDalcaJitter 0.14s linear infinite;
+}

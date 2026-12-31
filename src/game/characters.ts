@@ -3,8 +3,8 @@ import {
   createCarbonFiberTextures,
   createCorkPbrTextures,
   createFabricPbrTextures,
-  createIdentityFaceTexture,
   createKopiahPbrTextures,
+  createSculptedFaceTexture,
   createSkinPbrTextures,
 } from './textures';
 import { FishermanCharacter, ReelSpec, RodSpec } from './types';
@@ -17,7 +17,10 @@ export type AnglerPose =
   | 'wait'
   | 'hook'
   | 'fight'
-  | 'celebrate';
+  | 'celebrate'
+  | 'fall';
+
+export const ANGLER_FACING_YAW = Math.PI;
 
 export interface AnglerModelHandle {
   root: THREE.Group;
@@ -34,6 +37,7 @@ export interface AnglerModelHandle {
   rodTipWorld: THREE.Vector3;
   setRodVisual: (rod: RodSpec, reel: ReelSpec) => void;
   setFirstPersonVisibility: (isFirstPerson: boolean) => void;
+  resetOrientation: (resetFlex?: boolean) => void;
   updateAnimation: (
     pose: AnglerPose,
     time: number,
@@ -43,7 +47,8 @@ export interface AnglerModelHandle {
     chargePower: number,
     reelAngularVelocity: number,
     walkSpeed: number,
-    tipVibration?: number
+    tipVibration?: number,
+    tugLean?: number
   ) => void;
   getRodTipWorldPosition: (out: THREE.Vector3) => THREE.Vector3;
 }
@@ -204,7 +209,9 @@ export function createFishermanModel(
   anisotropy = 4
 ): AnglerModelHandle {
   const root = new THREE.Group();
+  root.rotation.order = 'YXZ';
   const bodyGroup = new THREE.Group();
+  bodyGroup.rotation.order = 'YXZ';
   root.add(bodyGroup);
 
   const w = character.buildWidth;
@@ -214,10 +221,7 @@ export function createFishermanModel(
   const skinPbr = createSkinPbrTextures(character.skinHex, anisotropy);
   const shirtPbr = createFabricPbrTextures(character.shirtHex, anisotropy);
   const vestPbr = createFabricPbrTextures(character.vestHex, anisotropy);
-  const vestPocketPbr = createFabricPbrTextures(
-    character.id === 'poi' ? '#364232' : '#262d2a',
-    anisotropy
-  );
+  const vestPocketPbr = createFabricPbrTextures('#2c362e', anisotropy);
   const pantsPbr = createFabricPbrTextures(character.pantsHex, anisotropy);
   const corkPbr = createCorkPbrTextures(anisotropy);
   const carbonPbr = createCarbonFiberTextures(rod.color, anisotropy);
@@ -300,7 +304,7 @@ export function createFishermanModel(
     metalness: 0.9,
   });
   const hairMat = new THREE.MeshStandardMaterial({
-    color: character.id === 'poi' ? '#151312' : '#24211f',
+    color: '#1b1714',
     roughness: 0.82,
     metalness: 0.04,
   });
@@ -518,8 +522,9 @@ export function createFishermanModel(
     bodyGroup.add(sh);
   }
 
-  // ---- NECK & SCULPTED HEAD WITH EXACT UPLOADED PHOTO IDENTITY ----
+  // ---- NECK & SCULPTED 3D HEAD/FACE (faces local +Z -> world -Z river, parallel with body & rod) ----
   const headGroup = new THREE.Group();
+  headGroup.rotation.order = 'YXZ';
   headGroup.position.set(0, 1.47, 0);
   bodyGroup.add(headGroup);
 
@@ -533,34 +538,28 @@ export function createFishermanModel(
   neck.castShadow = true;
   headGroup.add(neck);
 
-  // Subtle cranial oval with brow & cheekbone fullness
-  const headScaleX = character.id === 'ke' ? 1.04 : 0.98;
+  // Cranial oval
   const craniumGeo = new THREE.SphereGeometry(0.115, 32, 26);
-  craniumGeo.scale(0.89 * headScaleX, 1.1, 0.98);
+  craniumGeo.scale(0.89, 1.1, 0.98);
   const cranium = new THREE.Mesh(craniumGeo, skinMat);
   cranium.position.y = 0.175;
   cranium.castShadow = true;
   headGroup.add(cranium);
 
-  // Sculpted jawline & chin contour
+  // Jawline & chin contour facing local +Z
   const jawGeo = new THREE.SphereGeometry(0.088, 22, 16);
-  jawGeo.scale(0.87 * (character.id === 'ke' ? 1.06 : 0.95), 0.72, 0.9);
+  jawGeo.scale(0.88, 0.72, 0.9);
   const jaw = new THREE.Mesh(jawGeo, skinMat);
   jaw.position.set(0, 0.123, 0.024);
   headGroup.add(jaw);
 
-  // Curved front face plate carrying the character's REAL uploaded reference photo!
-  const faceTexture = createIdentityFaceTexture(
-    character.id,
-    character.skinHex,
-    character.referencePhoto,
-    anisotropy
-  );
+  // Curved front 3D face plate mapped with crisp procedural face texture (facing local +Z)
+  const faceTexture = createSculptedFaceTexture(character.skinHex, anisotropy);
   const faceMat = new THREE.MeshPhysicalMaterial({
     map: faceTexture,
     normalMap: skinPbr.normalMap,
     normalScale: new THREE.Vector2(0.18, 0.18),
-    roughness: 0.68,
+    roughness: 0.64,
     metalness: 0.01,
     sheen: 0.16,
     sheenColor: new THREE.Color('#c87158'),
@@ -569,23 +568,32 @@ export function createFishermanModel(
   });
 
   const faceGeo = new THREE.SphereGeometry(
-    0.1165,
+    0.1195,
     28,
     24,
-    Math.PI * 0.5 - 0.82,
-    1.64,
+    Math.PI * 0.5 - 0.84,
+    1.68,
     Math.PI * 0.5 - 0.78,
     1.56
   );
-  faceGeo.scale(0.89 * headScaleX, 1.06, 1.0);
+  faceGeo.scale(0.9, 1.08, 1.01);
   const faceMesh = new THREE.Mesh(faceGeo, faceMat);
   faceMesh.position.y = 0.172;
   headGroup.add(faceMesh);
 
+  // Subtle sculpted 3D nose bridge & rounded tip pointing toward local +Z (river)
+  const noseBridge = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.032, 6, 10), skinMat);
+  noseBridge.position.set(0, 0.168, 0.118);
+  noseBridge.rotation.x = 0.24;
+  headGroup.add(noseBridge);
+  const noseTip = new THREE.Mesh(new THREE.SphereGeometry(0.0135, 10, 8), skinMat);
+  noseTip.position.set(0, 0.152, 0.125);
+  headGroup.add(noseTip);
+
   // Contoured outer ears (helix rim + soft inner ear bowl)
   for (const side of [-1, 1]) {
     const earGroup = new THREE.Group();
-    earGroup.position.set(side * (character.id === 'ke' ? 0.105 : 0.098), 0.168, -0.004);
+    earGroup.position.set(side * 0.1, 0.168, -0.004);
     earGroup.rotation.y = -side * 0.22;
 
     const helix = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.006, 8, 14), skinMat);
@@ -599,50 +607,8 @@ export function createFishermanModel(
     headGroup.add(earGroup);
   }
 
-  // Distinct character hair / headwear matching the TWO uploaded reference photos
-  if (character.id === 'poi') {
-    // POI: Short dark wavy black hair with curved layered TubeGeometry strands matching photo 1
-    const hairCapGeo = new THREE.SphereGeometry(0.119, 28, 22, 0, Math.PI * 2, 0, Math.PI * 0.58);
-    hairCapGeo.scale(0.92, 1.09, 1.03);
-    const hairCap = new THREE.Mesh(hairCapGeo, hairMat);
-    hairCap.position.set(0, 0.184, -0.008);
-    hairCap.castShadow = true;
-    headGroup.add(hairCap);
-
-    // Tapered back & temple fade
-    const backHair = new THREE.Mesh(
-      new THREE.SphereGeometry(0.109, 18, 14, Math.PI * 0.45, Math.PI * 1.1, Math.PI * 0.22, Math.PI * 0.54),
-      hairMat
-    );
-    backHair.scale.set(0.91, 1.06, 0.96);
-    backHair.position.set(0, 0.17, -0.022);
-    headGroup.add(backHair);
-
-    // 26 curved layered hair locks sweeping forward & across temples
-    for (let i = 0; i < 26; i++) {
-      const f = i / 25;
-      const yaw = (f - 0.5) * 1.75;
-      const lift = Math.sin(f * Math.PI) * 0.022;
-      const r = 0.098 + (i % 3) * 0.005;
-      const start = new THREE.Vector3(Math.sin(yaw) * r * 0.65, 0.295 - Math.abs(yaw) * 0.032, Math.cos(yaw) * 0.015 - 0.01);
-      const mid = new THREE.Vector3(Math.sin(yaw) * r * 0.88, 0.275 + lift * 0.5, Math.cos(yaw) * 0.075);
-      const tip = new THREE.Vector3(
-        Math.sin(yaw + (i % 2 === 0 ? 0.14 : -0.1)) * r * 0.94,
-        0.236 + (i % 3) * 0.008,
-        Math.cos(yaw) * 0.102 - Math.abs(yaw) * 0.015
-      );
-      const lockGeo = new THREE.TubeGeometry(
-        new THREE.QuadraticBezierCurve3(start, mid, tip),
-        7,
-        0.008 + (i % 2) * 0.003,
-        6,
-        false
-      );
-      const lock = new THREE.Mesh(lockGeo, hairMat);
-      headGroup.add(lock);
-    }
-  } else {
-    // K.E.: Distinctive knitted taupe-grey kopiah cap matching photo 2 with normal-mapped crochet relief
+  // Headwear / hair sitting cleanly above brows so the 3D face facing the river is unobstructed
+  if (character.hatStyle === 'kopiah') {
     const kopiahPbr = createKopiahPbrTextures(anisotropy);
     const kopiahMat = new THREE.MeshPhysicalMaterial({
       map: kopiahPbr.map,
@@ -655,28 +621,66 @@ export function createFishermanModel(
       sheenRoughness: 0.92,
       sheenColor: new THREE.Color('#c2bab0'),
     });
-    const kopiahGeo = new THREE.SphereGeometry(0.122, 28, 22, 0, Math.PI * 2, 0, Math.PI * 0.49);
+    const kopiahGeo = new THREE.SphereGeometry(0.122, 28, 22, 0, Math.PI * 2, 0, Math.PI * 0.46);
     kopiahGeo.scale(0.94, 1.03, 1.0);
     const kopiah = new THREE.Mesh(kopiahGeo, kopiahMat);
-    kopiah.position.set(0, 0.205, -0.006);
+    kopiah.position.set(0, 0.218, -0.006);
     kopiah.castShadow = true;
     headGroup.add(kopiah);
 
-    // Ribbed folded lower rim band of kopiah
     const rim = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.013, 10, 32), kopiahMat);
     rim.scale.set(0.96, 1.03, 1.0);
     rim.rotation.x = Math.PI / 2 - 0.1;
-    rim.position.set(0, 0.215, -0.003);
+    rim.position.set(0, 0.228, -0.003);
     headGroup.add(rim);
 
-    // Short cropped dark hair on back and temples below kopiah
+    // CylinderGeometry theta=0 is +Z face -> open front, hair on back & sides
     const sideBackHair = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.103, 0.092, 0.075, 20, 1, false, Math.PI * 0.65, Math.PI * 1.7),
+      new THREE.CylinderGeometry(0.103, 0.092, 0.075, 20, 1, false, Math.PI * 0.45, Math.PI * 1.1),
       hairMat
     );
     sideBackHair.scale.set(0.96, 1, 0.96);
     sideBackHair.position.set(0, 0.182, -0.02);
     headGroup.add(sideBackHair);
+  } else {
+    const hairCapGeo = new THREE.SphereGeometry(0.119, 28, 22, 0, Math.PI * 2, 0, Math.PI * 0.48);
+    hairCapGeo.scale(0.92, 1.08, 1.02);
+    const hairCap = new THREE.Mesh(hairCapGeo, hairMat);
+    hairCap.position.set(0, 0.205, -0.01);
+    hairCap.castShadow = true;
+    headGroup.add(hairCap);
+
+    // SphereGeometry phi=1.5*PI is -Z back -> leaving +Z face cleanly open
+    const backHair = new THREE.Mesh(
+      new THREE.SphereGeometry(0.109, 18, 14, Math.PI * 0.95, Math.PI * 1.1, Math.PI * 0.22, Math.PI * 0.54),
+      hairMat
+    );
+    backHair.scale.set(0.91, 1.06, 0.96);
+    backHair.position.set(0, 0.172, -0.022);
+    headGroup.add(backHair);
+
+    for (let i = 0; i < 24; i++) {
+      const f = i / 23;
+      const yaw = (f - 0.5) * 1.75;
+      const lift = Math.sin(f * Math.PI) * 0.02;
+      const r = 0.098 + (i % 3) * 0.005;
+      const start = new THREE.Vector3(Math.sin(yaw) * r * 0.65, 0.305 - Math.abs(yaw) * 0.028, Math.cos(yaw) * 0.015 - 0.01);
+      const mid = new THREE.Vector3(Math.sin(yaw) * r * 0.88, 0.285 + lift * 0.45, Math.cos(yaw) * 0.072);
+      const tip = new THREE.Vector3(
+        Math.sin(yaw + (i % 2 === 0 ? 0.14 : -0.1)) * r * 0.94,
+        0.252 + (i % 3) * 0.008,
+        Math.cos(yaw) * 0.1 - Math.abs(yaw) * 0.015
+      );
+      const lockGeo = new THREE.TubeGeometry(
+        new THREE.QuadraticBezierCurve3(start, mid, tip),
+        7,
+        0.008 + (i % 2) * 0.003,
+        6,
+        false
+      );
+      const lock = new THREE.Mesh(lockGeo, hairMat);
+      headGroup.add(lock);
+    }
   }
 
   // ---- ARMS (Contoured Lathe limbs + wristwatch + articulated 5-finger hands) ----
@@ -759,6 +763,7 @@ export function createFishermanModel(
   root.add(fpRodRoot);
 
   const rodGroup = new THREE.Group();
+  rodGroup.rotation.order = 'YXZ';
   rodGroup.position.set(0, -0.28, 0.04);
   rodGroup.rotation.set(Math.PI * 0.28, 0, 0);
   rightArm.forearmPivot.add(rodGroup);
@@ -1051,8 +1056,12 @@ export function createFishermanModel(
   let curSide = 0;
   let curPower = 0;
   let animPhase = 0;
+  let lastPose: AnglerPose = 'idle';
 
   root.scale.setScalar(character.heightScale);
+  root.quaternion.identity();
+  root.rotation.order = 'YXZ';
+  root.rotation.set(0, ANGLER_FACING_YAW, 0);
 
   const setRodVisual = (nextRod: RodSpec, nextReel: ReelSpec) => {
     rodBlankMat.color.set(nextRod.color);
@@ -1060,16 +1069,15 @@ export function createFishermanModel(
   };
 
   let firstPersonActive = false;
-  const setFirstPersonVisibility = (isFirstPerson: boolean) => {
-    firstPersonActive = isFirstPerson;
-    bodyGroup.visible = !isFirstPerson;
-    fpRightHandGroup.visible = isFirstPerson;
-    fpLeftHandGroup.visible = isFirstPerson;
 
-    if (isFirstPerson) {
+  const applyRodRestTransform = () => {
+    rodGroup.quaternion.identity();
+    rodGroup.rotation.order = 'YXZ';
+    if (firstPersonActive) {
       if (rodGroup.parent !== fpRodRoot) {
         fpRodRoot.add(rodGroup);
       }
+      fpRodRoot.position.set(-0.18, 1.24, 0.84);
       rodGroup.position.set(0, 0, 0);
       rodGroup.scale.setScalar(0.38);
       rodGroup.rotation.set(0.78, -0.35, 0.08);
@@ -1083,6 +1091,73 @@ export function createFishermanModel(
     }
   };
 
+  const resetOrientation = (resetFlex = false) => {
+    root.quaternion.identity();
+    root.rotation.order = 'YXZ';
+    root.rotation.set(0, ANGLER_FACING_YAW, 0);
+
+    bodyGroup.position.set(0, 0, 0);
+    bodyGroup.quaternion.identity();
+    bodyGroup.rotation.order = 'YXZ';
+    bodyGroup.rotation.set(0.04, 0, 0);
+
+    headGroup.quaternion.identity();
+    headGroup.rotation.order = 'YXZ';
+    headGroup.rotation.set(0.08, 0, 0);
+
+    leftLegPivot.quaternion.identity();
+    leftLegPivot.rotation.set(0.04, 0, 0);
+    rightLegPivot.quaternion.identity();
+    rightLegPivot.rotation.set(-0.05, 0, 0);
+
+    rightArm.shoulder.quaternion.identity();
+    rightArm.shoulder.rotation.set(-0.85, 0, 0.06);
+    rightArm.forearmPivot.quaternion.identity();
+    rightArm.forearmPivot.rotation.set(-0.55, 0, 0);
+
+    leftArm.shoulder.quaternion.identity();
+    leftArm.shoulder.rotation.set(-0.9, 0, -0.18);
+    leftArm.forearmPivot.quaternion.identity();
+    leftArm.forearmPivot.rotation.set(-0.58, 0, 0);
+
+    applyRodRestTransform();
+
+    if (resetFlex) {
+      curBend = 0;
+      curSide = 0;
+      curPower = 0;
+      for (let i = 0; i < ROD_SEGMENTS; i++) {
+        rodSegments[i].quaternion.identity();
+        rodSegments[i].rotation.set(0, 0, 0);
+      }
+    }
+  };
+
+  const setFirstPersonVisibility = (isFirstPerson: boolean) => {
+    const modeChanged = firstPersonActive !== isFirstPerson;
+    firstPersonActive = isFirstPerson;
+    bodyGroup.visible = !isFirstPerson;
+    fpRightHandGroup.visible = isFirstPerson;
+    fpLeftHandGroup.visible = isFirstPerson;
+
+    if (modeChanged || (isFirstPerson ? rodGroup.parent !== fpRodRoot : rodGroup.parent !== rightArm.forearmPivot)) {
+      applyRodRestTransform();
+      if (!isFirstPerson) {
+        bodyGroup.position.set(0, 0, 0);
+        bodyGroup.quaternion.identity();
+        bodyGroup.rotation.order = 'YXZ';
+        bodyGroup.rotation.set(0.04, 0, 0);
+        headGroup.quaternion.identity();
+        headGroup.rotation.order = 'YXZ';
+        headGroup.rotation.set(0.08, 0, 0);
+        leftLegPivot.quaternion.identity();
+        leftLegPivot.rotation.set(0.04, 0, 0);
+        rightLegPivot.quaternion.identity();
+        rightLegPivot.rotation.set(-0.05, 0, 0);
+      }
+    }
+  };
+
   const updateAnimation = (
     pose: AnglerPose,
     time: number,
@@ -1092,15 +1167,22 @@ export function createFishermanModel(
     chargePower: number,
     reelAngularVelocity: number,
     walkSpeed: number,
-    tipVibration = 0
+    tipVibration = 0,
+    tugLean = 0
   ) => {
+    // Cleanly reset all Euler/quaternion axes whenever recovering from a fall
+    if (lastPose === 'fall' && pose !== 'fall') {
+      resetOrientation(true);
+    }
+    lastPose = pose;
+
     const k = 1 - Math.exp(-10 * dt);
     curBend = THREE.MathUtils.lerp(curBend, bendAmount, k);
     curSide = THREE.MathUtils.lerp(curSide, bendSide, k);
     curPower = THREE.MathUtils.lerp(curPower, chargePower, k);
 
     const breathe = Math.sin(time * 2.1) * 0.012;
-    bodyGroup.position.y = breathe;
+    bodyGroup.position.set(0, breathe, 0);
 
     let rArmX = -0.85;
     let rArmZ = 0.06;
@@ -1110,19 +1192,24 @@ export function createFishermanModel(
     let lForeX = -0.58;
     let rodPitch = 1.02;
     let torsoPitch = 0.04;
+    let torsoRoll = 0;
     let headPitch = 0.08;
 
     if (pose === 'walk') {
       animPhase += dt * 7.5;
       const swing = Math.sin(animPhase) * Math.min(1, Math.abs(walkSpeed) * 0.8);
-      leftLegPivot.rotation.x = swing * 0.36;
-      rightLegPivot.rotation.x = -swing * 0.36;
-      bodyGroup.position.y = Math.abs(Math.cos(animPhase)) * 0.025;
+      leftLegPivot.rotation.x = THREE.MathUtils.clamp(swing * 0.36, -0.42, 0.42);
+      rightLegPivot.rotation.x = THREE.MathUtils.clamp(-swing * 0.36, -0.42, 0.42);
+      bodyGroup.position.set(0, Math.abs(Math.cos(animPhase)) * 0.025, 0);
       torsoPitch = 0.06;
     } else {
       leftLegPivot.rotation.x = THREE.MathUtils.lerp(leftLegPivot.rotation.x, 0.04, k);
       rightLegPivot.rotation.x = THREE.MathUtils.lerp(rightLegPivot.rotation.x, -0.05, k);
     }
+    leftLegPivot.rotation.y = 0;
+    leftLegPivot.rotation.z = 0;
+    rightLegPivot.rotation.y = 0;
+    rightLegPivot.rotation.z = 0;
 
     if (pose === 'charge') {
       rArmX = -1.65 - curPower * 0.75;
@@ -1151,23 +1238,54 @@ export function createFishermanModel(
       rodPitch = 0.45;
       torsoPitch = -0.18;
     } else if (pose === 'fight') {
-      rArmX = -1.25 + Math.sin(time * 9.0) * 0.05 * curBend;
-      rArmZ = curSide * 0.22;
-      rForeX = -0.62;
-      lArmX = -1.1;
-      lForeX = -0.78;
-      rodPitch = 0.72 + curBend * 0.35;
-      torsoPitch = -0.1 - curBend * 0.12;
-      headPitch = 0.14;
+      const lean = THREE.MathUtils.clamp(tugLean, -1, 1);
+      rArmX = -1.25 - lean * 0.24 + Math.sin(time * 9.0) * 0.05 * curBend;
+      rArmZ = THREE.MathUtils.clamp(curSide * 0.22, -0.35, 0.35);
+      rForeX = -0.62 + Math.max(0, lean) * 0.22;
+      lArmX = -1.1 - lean * 0.22;
+      lForeX = -0.78 + Math.max(0, lean) * 0.18;
+      rodPitch = THREE.MathUtils.clamp(0.72 + curBend * 0.32 + lean * 0.22, 0.35, 1.38);
+      // Controlled forward/back lean: never exceeds ~27 deg so character stays upright
+      torsoPitch = THREE.MathUtils.clamp(-0.12 - curBend * 0.06 + lean * 0.42, -0.44, 0.48);
+      torsoRoll = THREE.MathUtils.clamp(curSide * 0.08, -0.14, 0.14);
+      headPitch = THREE.MathUtils.clamp(0.1 - lean * 0.16, -0.25, 0.28);
+      if (lean > 0.35) {
+        // Braced stumble when dragged toward edge
+        leftLegPivot.rotation.x = THREE.MathUtils.clamp(0.2 + Math.sin(time * 18) * 0.08 * lean, -0.36, 0.36);
+        rightLegPivot.rotation.x = THREE.MathUtils.clamp(-0.28 - Math.sin(time * 18) * 0.08 * lean, -0.36, 0.36);
+      } else if (lean < -0.35) {
+        // Strong planted stance leaning back pulling the monster!
+        leftLegPivot.rotation.x = -0.24;
+        rightLegPivot.rotation.x = 0.2;
+      }
+    } else if (pose === 'fall') {
+      // Comical flailing forward lunge into the river — strictly clamped so it never flips 180 deg!
+      rArmX = -1.95 + Math.sin(time * 22) * 0.48;
+      rArmZ = 0.4 + Math.cos(time * 19) * 0.28;
+      rForeX = -0.32;
+      lArmX = -1.85 + Math.cos(time * 20) * 0.48;
+      lArmZ = -0.45 - Math.sin(time * 21) * 0.28;
+      lForeX = -0.32;
+      leftLegPivot.rotation.x = THREE.MathUtils.clamp(0.35 + Math.sin(time * 24) * 0.32, -0.5, 0.65);
+      rightLegPivot.rotation.x = THREE.MathUtils.clamp(-0.3 - Math.sin(time * 24) * 0.32, -0.5, 0.65);
+      rodPitch = THREE.MathUtils.clamp(1.25 + Math.sin(time * 14) * 0.22, 0.9, 1.55);
+      torsoPitch = THREE.MathUtils.clamp(0.46 + Math.sin(time * 12) * 0.14, 0.3, 0.62);
+      torsoRoll = THREE.MathUtils.clamp(Math.sin(time * 14) * 0.16, -0.2, 0.2);
+      headPitch = THREE.MathUtils.clamp(-0.18 + Math.cos(time * 10) * 0.08, -0.3, 0.04);
     } else if (pose === 'celebrate') {
       rArmX = -1.45;
       rForeX = -0.5;
       lArmX = -1.55;
       lForeX = -0.6;
       rodPitch = 0.55;
-      torsoPitch = -0.06;
+      torsoPitch = -0.04;
       headPitch = 0.02;
     }
+
+    torsoPitch = THREE.MathUtils.clamp(torsoPitch, -0.45, 0.65);
+    torsoRoll = THREE.MathUtils.clamp(torsoRoll, -0.22, 0.22);
+    headPitch = THREE.MathUtils.clamp(headPitch, -0.32, 0.32);
+    rodPitch = THREE.MathUtils.clamp(rodPitch, -0.3, 1.55);
 
     if (firstPersonActive) {
       let fpPitch = 0.78 + Math.sin(time * 1.4) * 0.015;
@@ -1186,12 +1304,22 @@ export function createFishermanModel(
         fpPitch = 0.38;
         fpYOffset = 0.06;
       } else if (pose === 'fight') {
-        fpPitch = 0.62 + curBend * 0.32;
+        const lean = THREE.MathUtils.clamp(tugLean, -1, 1);
+        fpPitch = 0.62 + curBend * 0.32 + lean * 0.24;
         fpRoll = 0.08 - curSide * 0.14;
         fpYaw = -0.32 + curSide * 0.12;
-        fpYOffset = -0.02 + Math.sin(time * 8.5) * 0.01 * curBend;
+        fpYOffset = -0.02 - lean * 0.05 + Math.sin(time * 8.5) * 0.01 * curBend;
+      } else if (pose === 'fall') {
+        fpPitch = 1.25;
+        fpRoll = Math.sin(time * 16) * 0.28;
+        fpYOffset = -0.2;
       }
+      fpPitch = THREE.MathUtils.clamp(fpPitch, 0.08, 1.38);
+      fpYaw = THREE.MathUtils.clamp(fpYaw, -0.65, 0.25);
+      fpRoll = THREE.MathUtils.clamp(fpRoll, -0.36, 0.36);
+
       fpRodRoot.position.set(-0.18, 1.24 + fpYOffset, 0.84);
+      rodGroup.rotation.order = 'YXZ';
       rodGroup.rotation.x = THREE.MathUtils.lerp(rodGroup.rotation.x, fpPitch, k);
       rodGroup.rotation.y = THREE.MathUtils.lerp(rodGroup.rotation.y, fpYaw, k);
       rodGroup.rotation.z = THREE.MathUtils.lerp(rodGroup.rotation.z, fpRoll, k);
@@ -1200,16 +1328,33 @@ export function createFishermanModel(
       fpLeftHandGroup.rotation.x = -reelHandlePivot.rotation.x * 0.85;
     } else {
       rightArm.shoulder.rotation.x = THREE.MathUtils.lerp(rightArm.shoulder.rotation.x, rArmX, k);
+      rightArm.shoulder.rotation.y = 0;
       rightArm.shoulder.rotation.z = THREE.MathUtils.lerp(rightArm.shoulder.rotation.z, rArmZ, k);
       rightArm.forearmPivot.rotation.x = THREE.MathUtils.lerp(rightArm.forearmPivot.rotation.x, rForeX, k);
+      rightArm.forearmPivot.rotation.y = 0;
+      rightArm.forearmPivot.rotation.z = 0;
+
       leftArm.shoulder.rotation.x = THREE.MathUtils.lerp(leftArm.shoulder.rotation.x, lArmX, k);
+      leftArm.shoulder.rotation.y = 0;
       leftArm.shoulder.rotation.z = THREE.MathUtils.lerp(leftArm.shoulder.rotation.z, lArmZ, k);
       leftArm.forearmPivot.rotation.x = THREE.MathUtils.lerp(leftArm.forearmPivot.rotation.x, lForeX, k);
+      leftArm.forearmPivot.rotation.y = 0;
+      leftArm.forearmPivot.rotation.z = 0;
+
+      rodGroup.rotation.order = 'YXZ';
       rodGroup.rotation.x = THREE.MathUtils.lerp(rodGroup.rotation.x, rodPitch, k);
       rodGroup.rotation.y = THREE.MathUtils.lerp(rodGroup.rotation.y, 0, k);
       rodGroup.rotation.z = THREE.MathUtils.lerp(rodGroup.rotation.z, 0, k);
+
+      bodyGroup.rotation.order = 'YXZ';
       bodyGroup.rotation.x = THREE.MathUtils.lerp(bodyGroup.rotation.x, torsoPitch, k);
+      bodyGroup.rotation.y = 0;
+      bodyGroup.rotation.z = THREE.MathUtils.lerp(bodyGroup.rotation.z, torsoRoll, k);
+
+      headGroup.rotation.order = 'YXZ';
       headGroup.rotation.x = THREE.MathUtils.lerp(headGroup.rotation.x, headPitch, k);
+      headGroup.rotation.y = 0;
+      headGroup.rotation.z = 0;
     }
 
     if (Math.abs(reelAngularVelocity) > 0.05) {
@@ -1251,6 +1396,7 @@ export function createFishermanModel(
     rodTipWorld,
     setRodVisual,
     setFirstPersonVisibility,
+    resetOrientation,
     updateAnimation,
     getRodTipWorldPosition,
   };

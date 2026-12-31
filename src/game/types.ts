@@ -19,7 +19,8 @@ export type FishingPhase =
   | 'landing'
   | 'caught'
   | 'lost'
-  | 'snapped';
+  | 'snapped'
+  | 'fallen';
 
 export type FishSpeciesId =
   // Ikan Asli Tempatan yang Biasa Ditemui
@@ -292,11 +293,14 @@ export interface PlayerProgress {
   bestCatchBySpecies: Partial<Record<FishSpeciesId, { weightKg: number; lengthCm: number }>>;
 }
 
+export type AudioDialogMode = 'original_only' | 'mixed';
+
 export interface GameSettings {
   masterVolume: number;
   musicVolume: number;
   sfxVolume: number;
   muted: boolean;
+  audioDialogMode: AudioDialogMode;
   hapticsEnabled: boolean;
   cameraDefault: CameraMode;
   timeOfDay: TimeOfDay;
@@ -398,5 +402,10 @@ export interface HudSnapshot {
   fishJumping?: boolean;
   fishThrashing?: boolean;
   fightCue?: string | null;
+  balance?: number; // 0-1 angler footing balance during tug-of-war
+  tugLean?: number; // -1 (leaning back) to +1 (dragged forward toward river edge)
+  isPullingBack?: boolean;
+  fallEdgeProgress?: number; // 0 (safe) to 1 (teetering at edge of jetty)
+  penaltyCooldownSec?: number; // countdown before climbing back after falling in
   activeFishCount: number;
 }

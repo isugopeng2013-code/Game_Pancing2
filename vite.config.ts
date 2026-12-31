@@ -13,18 +13,21 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
+        manifestFilename: 'manifest.json',
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
+          lang: 'ms',
           name: "Kampung Pisang: Angler's Legend",
           short_name: 'KP Angler',
-          description: 'Realistic 3D fishing simulation inspired by Sungai Kinta and the hidden waters of Kampung Pisang, Batu Gajah, Perak.',
+          description: 'Simulasi memancing 3D Kampung Pisang, Batu Gajah, Perak — tarik-menarik, jatuh sungai, dialog loghat Perak & carta ranking.',
           theme_color: '#0f1713',
           background_color: '#0b120e',
           display: 'standalone',
           orientation: 'any',
           start_url: '/',
           scope: '/',
+          categories: ['games'],
           icons: [
             {
               src: '/pwa-192x192.png',
@@ -48,7 +51,7 @@ export default defineConfig(() => {
         },
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,mp3,wav,woff,woff2}'],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

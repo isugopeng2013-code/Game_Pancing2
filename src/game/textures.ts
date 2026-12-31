@@ -623,7 +623,7 @@ export function createSkinPbrTextures(skinHex: string, anisotropy = 4): PbrTextu
   };
 }
 
-/** Knitted crochet kopiah texture matching K.E.'s taupe-grey cap (with normal map!). */
+/** Knitted crochet kopiah PBR texture set for the 3D angler head. */
 export function createKopiahPbrTextures(anisotropy = 4): PbrTextureSet {
   const w = 256;
   const h = 256;
@@ -663,9 +663,121 @@ export function createKopiahPbrTextures(anisotropy = 4): PbrTextureSet {
   };
 }
 
-export function createKopiahTexture(anisotropy = 4): THREE.CanvasTexture {
-  return createKopiahPbrTextures(anisotropy).map;
+/** Procedural warm Malaysian angler face texture mapped onto the curved 3D head mesh. */
+export function createSculptedFaceTexture(skinHex: string, anisotropy = 4): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(512, 512);
+
+  // Base skin tone + soft radial cheek/forehead warmth
+  ctx.fillStyle = skinHex;
+  ctx.fillRect(0, 0, 512, 512);
+
+  const warmth = ctx.createRadialGradient(256, 228, 30, 256, 256, 260);
+  warmth.addColorStop(0, 'rgba(255, 222, 194, 0.22)');
+  warmth.addColorStop(0.55, 'rgba(204, 130, 92, 0.08)');
+  warmth.addColorStop(1, 'rgba(68, 34, 18, 0.34)');
+  ctx.fillStyle = warmth;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Soft blush on cheeks
+  for (const cx of [164, 348]) {
+    const blush = ctx.createRadialGradient(cx, 286, 6, cx, 286, 62);
+    blush.addColorStop(0, 'rgba(186, 86, 66, 0.28)');
+    blush.addColorStop(1, 'rgba(186, 86, 66, 0)');
+    ctx.fillStyle = blush;
+    ctx.fillRect(cx - 64, 222, 128, 128);
+  }
+
+  // Natural eye socket shading
+  for (const ex of [190, 322]) {
+    const sock = ctx.createRadialGradient(ex, 222, 6, ex, 222, 48);
+    sock.addColorStop(0, 'rgba(84, 42, 22, 0.32)');
+    sock.addColorStop(1, 'rgba(84, 42, 22, 0)');
+    ctx.fillStyle = sock;
+    ctx.fillRect(ex - 52, 170, 104, 104);
+  }
+
+  // Expressive eyebrows
+  ctx.strokeStyle = '#241b16';
+  ctx.lineWidth = 14;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(148, 188);
+  ctx.quadraticCurveTo(190, 168, 228, 185);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(364, 188);
+  ctx.quadraticCurveTo(322, 168, 284, 185);
+  ctx.stroke();
+
+  // Realistic eyes (sclera, warm brown iris, pupil, specular catchlight)
+  for (const ex of [190, 322]) {
+    ctx.fillStyle = '#f2ede6';
+    ctx.beginPath();
+    ctx.ellipse(ex, 222, 28, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#3b2416';
+    ctx.beginPath();
+    ctx.arc(ex, 222, 12.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#120b08';
+    ctx.beginPath();
+    ctx.arc(ex, 222, 6.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.beginPath();
+    ctx.arc(ex - 4.5, 217, 3.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#241610';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(ex - 29, 221);
+    ctx.quadraticCurveTo(ex, 200, ex + 29, 221);
+    ctx.stroke();
+  }
+
+  // Nose bridge highlight & nostril shadows
+  ctx.fillStyle = 'rgba(255, 232, 208, 0.2)';
+  ctx.fillRect(247, 222, 18, 72);
+  ctx.fillStyle = 'rgba(72, 34, 18, 0.42)';
+  ctx.beginPath();
+  ctx.ellipse(238, 304, 10, 6, -0.25, 0, Math.PI * 2);
+  ctx.ellipse(274, 304, 10, 6, 0.25, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Subtle trimmed village angler mustache & confident smile
+  ctx.fillStyle = '#2c221d';
+  ctx.beginPath();
+  ctx.moveTo(208, 336);
+  ctx.quadraticCurveTo(256, 316, 304, 336);
+  ctx.quadraticCurveTo(286, 346, 256, 338);
+  ctx.quadraticCurveTo(226, 346, 208, 336);
+  ctx.fill();
+
+  ctx.strokeStyle = '#6f3229';
+  ctx.lineWidth = 8;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(218, 358);
+  ctx.quadraticCurveTo(256, 376, 294, 358);
+  ctx.stroke();
+
+  const lowerLip = ctx.createRadialGradient(256, 374, 4, 256, 374, 34);
+  lowerLip.addColorStop(0, 'rgba(176, 86, 78, 0.5)');
+  lowerLip.addColorStop(1, 'rgba(176, 86, 78, 0)');
+  ctx.fillStyle = lowerLip;
+  ctx.fillRect(220, 358, 72, 34);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(8, anisotropy);
+  tex.needsUpdate = true;
+  return tex;
 }
+
 
 /** Ripstop / woven cotton twill fabric PBR set for shirts, vests, and cargo pants. */
 export function createFabricPbrTextures(baseHex: string, anisotropy = 4): PbrTextureSet {
@@ -1224,73 +1336,6 @@ export function createFishSkinTexture(species: FishSpeciesId, anisotropy = 4): T
   return createFishPbrTextures(species, anisotropy).map;
 }
 
-/**
- * Loads the EXACT uploaded reference photograph for POI or K.E. and renders a
- * feathered, skin-tone-matched face texture so each 3D character preserves its
- * real human facial identity without merging or swapping.
- */
-export function createIdentityFaceTexture(
-  characterId: CharacterId,
-  skinHex: string,
-  photoUrl: string,
-  anisotropy = 4
-): THREE.CanvasTexture {
-  const [c, ctx] = makeCanvas(512, 512);
-
-  ctx.fillStyle = skinHex;
-  ctx.fillRect(0, 0, 512, 512);
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = Math.min(16, anisotropy);
-  tex.needsUpdate = true;
-
-  const img = new Image();
-  img.crossOrigin = 'anonymous';
-  img.onload = () => {
-    const iw = img.naturalWidth;
-    const ih = img.naturalHeight;
-
-    ctx.fillStyle = skinHex;
-    ctx.fillRect(0, 0, 512, 512);
-
-    const [fc, fctx] = makeCanvas(512, 512);
-
-    if (characterId === 'poi') {
-      // poi01_7f71d488.jpg: straight-on portrait, face centered horizontally
-      const sx = iw * 0.23;
-      const sy = ih * 0.25;
-      const sw = iw * 0.54;
-      const sh = ih * 0.44;
-      fctx.filter = 'contrast(1.04) saturate(1.02)';
-      fctx.drawImage(img, sx, sy, sw, sh, 40, 44, 432, 432);
-    } else {
-      // ke01_4a0a2aaf.jpg: 3/4 view portrait, face located upper-center
-      const sx = iw * 0.43;
-      const sy = ih * 0.17;
-      const sw = iw * 0.22;
-      const sh = ih * 0.21;
-      fctx.filter = 'brightness(1.05) contrast(1.04)';
-      fctx.drawImage(img, sx, sy, sw, sh, 44, 40, 424, 436);
-    }
-    fctx.filter = 'none';
-
-    // Seamless elliptical radial fade mask into skin base tone
-    fctx.globalCompositeOperation = 'destination-in';
-    const mask = fctx.createRadialGradient(256, 256, 138, 256, 256, 226);
-    mask.addColorStop(0, 'rgba(0,0,0,1)');
-    mask.addColorStop(0.75, 'rgba(0,0,0,0.97)');
-    mask.addColorStop(1, 'rgba(0,0,0,0)');
-    fctx.fillStyle = mask;
-    fctx.fillRect(0, 0, 512, 512);
-
-    ctx.drawImage(fc, 0, 0);
-    tex.needsUpdate = true;
-  };
-  img.src = photoUrl;
-
-  return tex;
-}
 
 export function createSoftShadowTexture(): THREE.CanvasTexture {
   const [c, ctx] = makeCanvas(128, 128);

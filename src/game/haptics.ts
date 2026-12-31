@@ -13,56 +13,69 @@ function pulse(pattern: number | number[], enabled: boolean): void {
 
 export const haptics = {
   nibble(enabled: boolean) {
-    pulse([45, 65, 55], enabled);
+    pulse([60, 55, 75], enabled);
   },
   strike(enabled: boolean) {
-    pulse([220, 45, 180, 40, 120], enabled);
+    pulse([320, 45, 260, 40, 220], enabled);
   },
   hookset(enabled: boolean) {
-    pulse([260, 40, 200, 35, 140], enabled);
+    pulse([360, 40, 280, 35, 200], enabled);
   },
   fishRun(enabled: boolean) {
-    pulse([120, 35, 160, 35, 200], enabled);
+    pulse([180, 35, 220, 35, 260], enabled);
   },
   heavyFight(enabled: boolean) {
-    pulse([190, 30, 220, 30, 240], enabled);
+    pulse([280, 30, 320, 30, 340], enabled);
   },
   fishJump(enabled: boolean) {
-    pulse([130, 30, 220, 40, 140], enabled);
+    pulse([190, 30, 300, 40, 210], enabled);
   },
   fishThrash(enabled: boolean) {
-    pulse([75, 25, 95, 25, 110], enabled);
+    pulse([115, 25, 145, 25, 165], enabled);
+  },
+  pullBack(enabled: boolean) {
+    pulse([55, 20, 75], enabled);
+  },
+  balanceWarn(enabled: boolean) {
+    pulse([140, 35, 160, 35, 140], enabled);
+  },
+  fallIn(enabled: boolean) {
+    // Strongest and longest dramatic splash rumble when falling into the river!
+    pulse([480, 65, 380, 55, 540, 75, 280], enabled);
   },
   nearBank(enabled: boolean) {
-    pulse([80, 75, 65], enabled);
+    pulse([100, 65, 85], enabled);
   },
   slackWarning(enabled: boolean) {
-    pulse([30, 90, 30], enabled);
+    pulse([35, 85, 35], enabled);
   },
   snapWarning(enabled: boolean) {
-    pulse([90, 35, 110, 35, 90], enabled);
+    pulse([130, 35, 160, 35, 140], enabled);
   },
   snag(enabled: boolean) {
-    pulse([110, 40, 140], enabled);
+    pulse([150, 40, 190], enabled);
   },
   dragSlip(enabled: boolean, intensity = 0.5) {
-    const ms = Math.round(38 + Math.min(1, intensity) * 52);
-    pulse([ms, 28, Math.round(ms * 0.85)], enabled);
+    const ms = Math.round(52 + Math.min(1, intensity) * 78);
+    pulse([ms, 24, Math.round(ms * 0.9)], enabled);
   },
   catch(enabled: boolean) {
-    pulse([95, 40, 120, 40, 260], enabled);
+    pulse([130, 40, 160, 40, 340], enabled);
   },
   snap(enabled: boolean) {
-    pulse([320, 50, 180], enabled);
+    pulse([420, 55, 260], enabled);
   },
   cast(enabled: boolean) {
-    pulse(35, enabled);
+    pulse(45, enabled);
   },
   crankTick(enabled: boolean, resistance = 0.25) {
-    const ms = Math.round(12 + Math.max(0, Math.min(1, resistance)) * 18);
+    const ms = Math.round(16 + Math.max(0, Math.min(1, resistance)) * 24);
     pulse(ms, enabled);
   },
+  dalcaShout(enabled: boolean) {
+    pulse([180, 35, 210, 35, 300], enabled);
+  },
   test(enabled: boolean) {
-    pulse([120, 45, 180, 45, 120], enabled);
+    pulse([220, 45, 320, 45, 240], enabled);
   },
 };

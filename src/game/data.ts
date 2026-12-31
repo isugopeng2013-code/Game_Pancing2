@@ -13,55 +13,34 @@ import {
   RodSpec,
 } from './types';
 
-export const CHARACTERS: Record<'poi' | 'ke', FishermanCharacter> = {
-  poi: {
-    id: 'poi',
-    name: 'POI',
-    fullName: 'POI',
-    referencePhoto: '/assets/aistudio/poi01_7f71d488.jpg',
-    photoObjectPosition: '50% 34%',
-    hometown: 'Kampung Pisang, Batu Gajah',
-    styleTitle: 'Pakar Lontaran Sungai',
-    bio: 'Pemancing berpengalaman Sungai Kinta yang terkenal dengan ketepatan balingan gewang di celah kayu tenggelam dan selekoh lubuk dalam.',
-    skinHex: '#b9825c',
-    shirtHex: '#6d7570',
-    vestHex: '#3f4b3b',
-    pantsHex: '#595344',
-    bootsHex: '#2f2b25',
-    hatStyle: 'none',
-    buildWidth: 1.0,
-    buildDepth: 0.96,
-    heightScale: 1.0,
-    preferredTechnique: 'Casting & Gewang',
-    castBonus: 0.08,
-    dragBonus: 0.0,
-  },
-  ke: {
-    id: 'ke',
-    name: 'K.E.',
-    fullName: 'K.E.',
-    referencePhoto: '/assets/aistudio/ke01_4a0a2aaf.jpg',
-    photoObjectPosition: '54% 31%',
-    hometown: 'Kampung Pisang, Batu Gajah',
-    styleTitle: 'Pemancing Dasar & Tarikan Berat',
-    bio: 'Tenang mengawal brek mesin berat. Gemar memancing baung dan haruan di tubir Sungai Kinta serta lombong bijih lama.',
-    skinHex: '#9d6845',
-    shirtHex: '#7d8285',
-    vestHex: '#2f3834',
-    pantsHex: '#383d3b',
-    bootsHex: '#24231f',
-    hatStyle: 'kopiah',
-    hatHex: '#868075',
-    buildWidth: 1.13,
-    buildDepth: 1.12,
-    heightScale: 0.99,
-    preferredTechnique: 'Dasar & Pemangsa Berat',
-    castBonus: 0.0,
-    dragBonus: 0.08,
-  },
+const NEUTRAL_ANGLER_BASE: FishermanCharacter = {
+  id: 'poi',
+  name: 'Pemancing',
+  fullName: 'Pemancing Kampung Pisang',
+  referencePhoto: '',
+  photoObjectPosition: '50% 50%',
+  hometown: 'Kampung Pisang, Batu Gajah',
+  styleTitle: 'Pemancing Sungai',
+  bio: 'Pemancing Kampung Pisang yang menggunakan avatar profil pilihan sendiri.',
+  skinHex: '#b4825e',
+  shirtHex: '#636d66',
+  vestHex: '#354338',
+  pantsHex: '#4b483d',
+  bootsHex: '#2a2621',
+  hatStyle: 'none',
+  buildWidth: 1.0,
+  buildDepth: 0.98,
+  heightScale: 1.0,
+  preferredTechnique: 'Semua Teknik',
+  castBonus: 0.04,
+  dragBonus: 0.04,
 };
 
-export const CHARACTER_LIST: FishermanCharacter[] = [CHARACTERS.poi, CHARACTERS.ke];
+// Kept keyed by legacy ids strictly so existing localStorage saves remain valid
+export const CHARACTERS: Record<'poi' | 'ke', FishermanCharacter> = {
+  poi: { ...NEUTRAL_ANGLER_BASE, id: 'poi' },
+  ke: { ...NEUTRAL_ANGLER_BASE, id: 'ke' },
+};
 
 export const FISH_SPECIES: Record<FishSpeciesId, FishSpecies> = {
   // === IKAN ASLI TEMPATAN YANG BIASA DITEMUI ===

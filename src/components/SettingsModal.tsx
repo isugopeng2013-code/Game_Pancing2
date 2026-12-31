@@ -1,7 +1,8 @@
 import React from 'react';
 import { Smartphone, Volume2, VolumeX, X } from 'lucide-react';
 import { haptics, isHapticsSupported } from '../game/haptics';
-import { CameraMode, GameSettings, TimeOfDay, VisualQuality, WeatherType } from '../game/types';
+import { AudioDialogMode, CameraMode, GameSettings, TimeOfDay, VisualQuality, WeatherType } from '../game/types';
+import { voiceEngine } from '../game/voice';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface SettingsModalProps {
@@ -9,6 +10,7 @@ interface SettingsModalProps {
   onUpdate: (next: GameSettings) => void;
   onClose: () => void;
   onResetProgress: () => void;
+  onTestDalca?: () => void;
 }
 
 const TIMES: { id: TimeOfDay; label: string }[] = [
@@ -36,6 +38,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onUpdate,
   onClose,
   onResetProgress,
+  onTestDalca,
 }) => {
   const vibeOk = isHapticsSupported();
 
@@ -119,6 +122,82 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 className="brass-slider w-full"
               />
             </label>
+
+            <div className="pt-2 space-y-2 border-t border-white/10">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-semibold text-[#d4a853]">Mode Audio Dialog</div>
+                  <div className="text-[11px] text-[#9da8a0]">
+                    3 rakaman asal anda sentiasa diutamakan; mod campur menambah dialog lawak loghat Perak.
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      voiceEngine.unlock();
+                      void voiceEngine.playDialog('big_record', 0, true);
+                    }}
+                    className="rounded-md border border-white/15 bg-[#16201a] px-2.5 py-1.5 text-[11px] font-medium text-[#f0cb78] hover:border-[#d4a853]/60 cursor-pointer whitespace-nowrap"
+                  >
+                    Uji Dialog
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onTestDalca) {
+                        onTestDalca();
+                      } else {
+                        voiceEngine.unlock();
+                        void voiceEngine.playDialog('dalca', 0, true);
+                      }
+                    }}
+                    className="rounded-md border border-[#f59e0b]/45 bg-[#2e1b08] px-2.5 py-1.5 text-[11px] font-bold text-[#fde68a] hover:border-[#fbbf24] cursor-pointer whitespace-nowrap"
+                  >
+                    Uji Dalca
+                  </button>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    {
+                      id: 'original_only' as AudioDialogMode,
+                      label: 'Rakaman Asal Sahaja',
+                      desc: 'Hanya 3 rakaman suara & ketawa asal',
+                    },
+                    {
+                      id: 'mixed' as AudioDialogMode,
+                      label: 'Campur Dialog',
+                      desc: 'Rakaman asal + dialog lawak Perak',
+                    },
+                  ]
+                ).map((opt) => {
+                  const active = settings.audioDialogMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => patch({ audioDialogMode: opt.id })}
+                      className={`rounded-md border px-3 py-2 text-left transition-colors cursor-pointer ${
+                        active
+                          ? 'border-[#d4a853] bg-[#d4a853] text-[#0b120e]'
+                          : 'border-white/12 bg-[#16201a] text-[#cfd8d0] hover:border-white/30'
+                      }`}
+                    >
+                      <div className="text-xs font-bold leading-tight">{opt.label}</div>
+                      <div
+                        className={`mt-0.5 text-[10px] leading-tight ${
+                          active ? 'text-[#1c241b]' : 'text-[#8c978e]'
+                        }`}
+                      >
+                        {opt.desc}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </section>
 
           {/* Vibration */}
@@ -248,10 +327,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <section className="space-y-2 border-t border-white/10 pt-5 text-xs text-[#bcc6be]">
             <h3 className="font-semibold text-[#d4a853]">Panduan Kawalan</h3>
             <p>
-              <strong className="text-[#eef2ee]">Komputer:</strong> Gerak tetikus atas air untuk halakan sasaran · Tekan <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">1</kbd>/<kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">2</kbd>/<kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">3</kbd> untuk Kiri/Tengah/Kanan atau <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">G</kbd> untuk Celah Batu/Kayu · Tahan <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Space</kbd> untuk cas &amp; lontar · Tekan <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Space</kbd> bila ikan meragut untuk sentap · Tekan <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">X</kbd> tukar kedalaman · Pusing pemegang mesin mengikut arah jam (atau tahan <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">R</kbd> / <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">↑</kbd>) untuk karau · Tahan <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Space</kbd> untuk kendurkan tali · <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">A/D</kbd> jalan di jeti · <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">W/S</kbd> atau <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">↓</kbd> laras brek · <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Q</kbd> gulung balik tali.
+              <strong className="text-[#eef2ee]">Komputer:</strong> Gerak tetikus atas air untuk halakan sasaran · Tekan <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">1</kbd>/<kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">2</kbd>/<kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">3</kbd> untuk Kiri/Tengah/Kanan atau <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">G</kbd> untuk Celah Batu/Kayu · Tahan <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Space</kbd> untuk cas &amp; lontar · Tekan <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Space</kbd> bila ikan meragut untuk sentap · Tekan <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">X</kbd> tukar kedalaman · Pusing pemegang mesin mengikut arah jam (atau tahan <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">R</kbd> / <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">↑</kbd>) untuk karau · Tahan <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">B</kbd> / <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Shift</kbd> untuk <strong>Tarik Belakang</strong> supaya tidak jatuh ke sungai · Tahan <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Space</kbd> untuk kendurkan tali · <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">A/D</kbd> jalan di jeti · <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">W/S</kbd> atau <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">↓</kbd> laras brek · <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Q</kbd> gulung balik tali.
             </p>
             <p>
-              <strong className="text-[#eef2ee]">Telefon / Sentuh:</strong> Ketik atau seret pada air untuk sasaran · Gunakan butang <strong>Kiri / Tengah / Kanan / Celah Batu/Kayu</strong> · Ketik <strong>Dalam</strong> untuk set kedalaman · Tahan <strong>Lontar</strong> dan lepas · Ketik <strong>SENTAP</strong> bila ikan meragut · Pusing <strong>engkol mesin</strong> ikut arah jam untuk karau (lawan jam untuk kendurkan tali) dan laras <strong>Brek +/-</strong> semasa lawan ikan.
+              <strong className="text-[#eef2ee]">Telefon / Sentuh:</strong> Ketik atau seret pada air untuk sasaran · Gunakan butang <strong>Kiri / Tengah / Kanan / Celah Batu/Kayu</strong> · Ketik <strong>Dalam</strong> untuk set kedalaman · Tahan <strong>Lontar</strong> dan lepas · Ketik <strong>SENTAP</strong> bila ikan meragut · Pusing <strong>engkol mesin</strong> ikut arah jam untuk karau · Tahan butang <strong>TARIK BELAKANG</strong> bila ikan menarik kuat agar bar Imbangan tidak habis &amp; jatuh sungai · Laras <strong>Brek +/-</strong> semasa lawan ikan.
             </p>
           </section>
 

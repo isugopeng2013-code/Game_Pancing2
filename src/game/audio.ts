@@ -27,6 +27,7 @@ class FishingAudioEngine {
     weather: 'clear',
     visualQuality: 'high',
     showHints: true,
+    audioDialogMode: 'mixed',
   };
 
   public unlock(): void {
@@ -641,6 +642,59 @@ class FishingAudioEngine {
       env.connect(this.sfxGain!);
       osc.start(t);
       osc.stop(t + 1.0);
+    });
+  }
+
+  public playBigFallSplash(): void {
+    this.unlock();
+    if (!this.ctx || !this.sfxGain || this.settings.muted) return;
+    const now = this.ctx.currentTime;
+
+    // Massive body impact boom
+    const boom = this.ctx.createOscillator();
+    const bEnv = this.ctx.createGain();
+    boom.type = 'sine';
+    boom.frequency.setValueAtTime(160, now);
+    boom.frequency.exponentialRampToValueAtTime(38, now + 0.36);
+    bEnv.gain.setValueAtTime(0.45, now);
+    bEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+    boom.connect(bEnv);
+    bEnv.connect(this.sfxGain);
+    boom.start(now);
+    boom.stop(now + 0.45);
+
+    // Wide roaring splash burst + bubbly tail
+    const buffer = this.createNoiseBuffer(1.15, true);
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1150, now);
+    filter.frequency.exponentialRampToValueAtTime(180, now + 0.98);
+    filter.Q.value = 0.65;
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.001, now);
+    env.gain.linearRampToValueAtTime(0.55, now + 0.03);
+    env.gain.exponentialRampToValueAtTime(0.001, now + 1.1);
+    src.connect(filter);
+    filter.connect(env);
+    env.connect(this.sfxGain);
+    src.start(now);
+
+    // Secondary water glugs
+    [0.24, 0.42, 0.62].forEach((offset, i) => {
+      const glug = this.ctx!.createOscillator();
+      const gEnv = this.ctx!.createGain();
+      const t = now + offset;
+      glug.type = 'sine';
+      glug.frequency.setValueAtTime(190 + i * 35, t);
+      glug.frequency.exponentialRampToValueAtTime(85 + i * 15, t + 0.14);
+      gEnv.gain.setValueAtTime(0.16, t);
+      gEnv.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      glug.connect(gEnv);
+      gEnv.connect(this.sfxGain!);
+      glug.start(t);
+      glug.stop(t + 0.18);
     });
   }
 

@@ -202,9 +202,12 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
           {/* Preset Avatars */}
           <div>
-            <div className="text-xs font-semibold text-[#d4a853] mb-2">
-              Pilih Avatar Pemancing
+            <div className="text-xs font-semibold text-[#d4a853] mb-1">
+              Pilih Avatar Profil (Carta Ranking)
             </div>
+            <p className="text-[11px] text-[#9fb0a3] mb-2">
+              Gambar avatar pilihan atau muat naik anda akan dipaparkan bersama nama anda di Carta Ranking.
+            </p>
             <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
               {AVATAR_PRESETS.map((preset) => {
                 const selected = avatarPresetId === preset.id;

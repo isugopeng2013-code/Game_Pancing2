@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { type User } from 'firebase/auth';
 import { CatchModal } from './components/CatchModal';
 import { CollectionModal } from './components/CollectionModal';
+import { DalcaReason, DalcaShoutOverlay } from './components/DalcaShoutOverlay';
 import { GameHUD } from './components/GameHUD';
+import { LaughOverlay, LaughReason } from './components/LaughOverlay';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { LocationsModal } from './components/LocationsModal';
 import { MainMenuOverlay } from './components/MainMenuOverlay';
@@ -19,8 +21,10 @@ import {
 import { audioEngine } from './game/audio';
 import { getLocation } from './game/data';
 import { FishingEngine } from './game/FishingEngine';
+import { haptics } from './game/haptics';
 import { getOrCreateLocalPlayerId, upsertLocalLeaderboardEntry } from './game/leaderboardLocal';
 import { calculateCatchPoints } from './game/scoring';
+import { DialogCategory, voiceEngine } from './game/voice';
 import {
   clearAllProgress,
   loadProgress,
@@ -78,6 +82,11 @@ const INITIAL_HUD: HudSnapshot = {
   fishJumping: false,
   fishThrashing: false,
   fightCue: null,
+  balance: 1,
+  tugLean: 0,
+  isPullingBack: false,
+  fallEdgeProgress: 0,
+  penaltyCooldownSec: 0,
   activeFishCount: 9,
 };
 
@@ -99,18 +108,51 @@ export default function App() {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [webglLost, setWebglLost] = useState(false);
   const [authUser, setAuthUser] = useState<User | null>(null);
+  const [laughBanner, setLaughBanner] = useState<{ reason: LaughReason; fishName: string | null } | null>(null);
+  const [dalcaBanner, setDalcaBanner] = useState<{ reason: DalcaReason; label?: string | null; key: number } | null>(null);
 
   const progressRef = useRef(progress);
   progressRef.current = progress;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
   const authUserRef = useRef<User | null>(null);
   authUserRef.current = authUser;
   const toastTimerRef = useRef<number | null>(null);
+  const laughTimerRef = useRef<number | null>(null);
+  const dalcaTimerRef = useRef<number | null>(null);
+  const prevWeatherRef = useRef<WeatherType>(settings.weather);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToastMsg(null), 2800);
   }, []);
+
+  const triggerDalcaVisual = useCallback((reason: DalcaReason, label?: string | null) => {
+    setDalcaBanner({ reason, label, key: Date.now() });
+    if (dalcaTimerRef.current !== null) window.clearTimeout(dalcaTimerRef.current);
+    dalcaTimerRef.current = window.setTimeout(() => setDalcaBanner(null), 1900);
+    engineRef.current?.triggerShake(reason === 'fall' ? 0.72 : 0.6);
+    haptics.dalcaShout(settingsRef.current.hapticsEnabled);
+  }, []);
+
+  const triggerWekLaugh = useCallback((reason: LaughReason, fishName: string | null) => {
+    setLaughBanner({ reason, fishName });
+    if (laughTimerRef.current) window.clearTimeout(laughTimerRef.current);
+    laughTimerRef.current = window.setTimeout(() => setLaughBanner(null), 2800);
+    const voiceKey = reason === 'fall' ? 'jatuh' : reason === 'snapped' ? 'putus' : 'lepas';
+    const fallFollowUp: DialogCategory | undefined =
+      reason === 'fall' && (fishName || Math.random() < 0.55) ? 'dalca' : undefined;
+    void voiceEngine
+      .play(voiceKey, 650, fallFollowUp, (cat) => {
+        if (cat === 'dalca') {
+          triggerDalcaVisual('fall', fishName ? `TARIK DEK ${fishName.toUpperCase()}!` : undefined);
+        }
+      })
+      .then((followUp) => {
+        if (followUp && fallFollowUp !== 'dalca') showToast(`"${followUp}"`);
+      });
+  }, [showToast, triggerDalcaVisual]);
 
   // Verify Firestore connectivity & track auth state
   useEffect(() => {
@@ -137,6 +179,11 @@ export default function App() {
     saveSettings(settings);
     engineRef.current?.setSettings(settings);
     audioEngine.applySettings(settings);
+    voiceEngine.configure(
+      settings.muted,
+      settings.masterVolume * Math.max(0.65, settings.sfxVolume),
+      settings.audioDialogMode
+    );
   }, [settings]);
 
   // Mount Three.js FishingEngine once
@@ -147,6 +194,7 @@ export default function App() {
     const p = loadProgress();
     const s = loadSettings();
     audioEngine.applySettings(s);
+    voiceEngine.configure(s.muted, s.masterVolume * Math.max(0.65, s.sfxVolume), s.audioDialogMode);
 
     const engine = new FishingEngine(
       container,
@@ -163,16 +211,66 @@ export default function App() {
         },
         onLineBrokenOrLost: (reason, fishName) => {
           setProgress((prev) => ({ ...prev, totalLost: prev.totalLost + 1 }));
+          triggerWekLaugh(reason, fishName);
           if (reason === 'snapped') {
-            showToast('Tali putus! Longgarkan brek apabila ikan merentap kuat.');
+            showToast('WEK! Tali putus! Longgarkan brek apabila ikan merentap kuat.');
           } else {
-            showToast(fishName ? `${fishName} berjaya melepaskan diri.` : 'Ikan terlepas.');
+            showToast(fishName ? `WEK! ${fishName} berjaya melepaskan diri.` : 'WEK! Ikan terlepas.');
           }
         },
+        onFallIn: (fishName, penaltyRm) => {
+          setProgress((prev) => ({
+            ...prev,
+            coinsRm: Math.max(0, prev.coinsRm - penaltyRm),
+            totalLost: prev.totalLost + 1,
+          }));
+          triggerWekLaugh('fall', fishName);
+          showToast(
+            fishName
+              ? `WEK! Tergolek ke sungai ditarik ${fishName}! (-RM ${penaltyRm} umpan hanyut)`
+              : `WEK! Tergolek masuk sungai la kome! (-RM ${penaltyRm} umpan hanyut)`
+          );
+        },
         onCatch: (payload) => {
+          setLaughBanner(null);
           const prevBest = progressRef.current.bestCatchBySpecies[payload.species.id];
           const isBestW = !prevBest || payload.weightKg > prevBest.weightKg;
           const isBestL = !prevBest || payload.lengthCm > prevBest.lengthCm;
+          const isBonusCreature =
+            payload.species.id === 'udang_galah' ||
+            payload.species.id === 'kura_kura' ||
+            payload.species.id === 'labi_labi' ||
+            payload.species.id === 'biawak' ||
+            payload.species.id === 'ular_air';
+
+          const isBigDalcaFish = payload.weightKg > 2.5 || payload.species.id === 'tengalan';
+          const isRecordCatch = isBestW || isBestL;
+
+          let followUp: DialogCategory | undefined;
+          if (isBonusCreature) {
+            followUp = 'bonus_trash';
+          } else if (isBigDalcaFish || (isRecordCatch && Math.random() < 0.7)) {
+            followUp = 'dalca';
+          } else if (isRecordCatch || payload.weightKg >= Math.max(4, payload.species.maxWeightKg * 0.65)) {
+            followUp = 'big_record';
+          } else if (payload.species.id === 'lampam_siam' || payload.weightKg <= 0.45) {
+            followUp = 'small_fish';
+          }
+
+          showToast(`"${voiceEngine.getSubtitle('dapat')}"`);
+          void voiceEngine
+            .play('dapat', 1200, followUp, (cat) => {
+              if (cat === 'dalca') {
+                const shoutLabel = isRecordCatch
+                  ? `REKOD BAHARU · ${payload.species.localName.toUpperCase()}!`
+                  : `${payload.species.localName.toUpperCase()} · ${payload.weightKg.toFixed(1)} KG!`;
+                triggerDalcaVisual('big_catch', shoutLabel);
+              }
+            })
+            .then((line) => {
+              if (line && followUp !== 'dalca') showToast(`"${line}"`);
+            });
+
           setPendingCatch({
             ...payload,
             isPersonalBestWeight: isBestW,
@@ -188,11 +286,13 @@ export default function App() {
     engine.setMode('menu');
 
     return () => {
+      if (laughTimerRef.current) window.clearTimeout(laughTimerRef.current);
+      if (dalcaTimerRef.current) window.clearTimeout(dalcaTimerRef.current);
       engine.dispose();
       engineRef.current = null;
       audioEngine.dispose();
     };
-  }, [showToast]);
+  }, [showToast, triggerWekLaugh, triggerDalcaVisual]);
 
   // Keep engine mode synchronized with screen
   useEffect(() => {
@@ -211,6 +311,35 @@ export default function App() {
     engineRef.current?.setCharacter(progress.selectedCharacter);
   }, [progress.selectedCharacter]);
 
+  // Funny Perak dialect dialog & "Dalca, dalca kome!" trigger during intense tug-of-war / low balance
+  useEffect(() => {
+    if (screen !== 'playing' || pendingCatch || activeModal) return;
+    if (hud.phase !== 'fighting') return;
+    const balance = hud.balance ?? 1;
+    if (balance < 0.28 || (hud.tension >= 0.9 && balance < 0.45)) {
+      void voiceEngine.playDialog('dalca', 9500, false, () => {
+        triggerDalcaVisual('tug', balance < 0.28 ? 'IMBANGAN HAMPIR HABIS!' : 'TARIK BELAKANG!');
+      });
+      return;
+    }
+    if (hud.tension >= 0.84 || balance < 0.34) {
+      void voiceEngine.playDialog('high_tension', 13000).then((line) => {
+        if (line) showToast(`"${line}"`);
+      });
+    }
+  }, [screen, pendingCatch, activeModal, hud.phase, hud.tension, hud.balance, showToast, triggerDalcaVisual]);
+
+  // Funny Perak dialect dialog trigger when rain starts
+  useEffect(() => {
+    const prev = prevWeatherRef.current;
+    prevWeatherRef.current = settings.weather;
+    if (prev !== 'rain' && settings.weather === 'rain' && screen === 'playing') {
+      void voiceEngine.playDialog('rain', 18000).then((line) => {
+        if (line) showToast(`"${line}"`);
+      });
+    }
+  }, [settings.weather, screen, showToast]);
+
   useEffect(() => {
     engineRef.current?.setEquipment(
       progress.equippedRodId,
@@ -220,10 +349,11 @@ export default function App() {
     );
   }, [progress.equippedRodId, progress.equippedReelId, progress.equippedLineId, progress.equippedBaitId]);
 
-  // Unlock intro theme music on first user pointer interaction
+  // Unlock intro theme music & voice audio buffers on first user pointer interaction
   useEffect(() => {
     const unlockOnce = () => {
       audioEngine.unlock();
+      voiceEngine.unlock();
       audioEngine.setMusicPlaying(true);
       audioEngine.setMenuDucking(screen === 'menu');
       window.removeEventListener('pointerdown', unlockOnce);
@@ -234,10 +364,14 @@ export default function App() {
 
   const handleStartFishing = () => {
     audioEngine.unlock();
+    voiceEngine.unlock();
     audioEngine.setMusicPlaying(true);
     setActiveModal(null);
+    setLaughBanner(null);
     setScreen('playing');
     engineRef.current?.resetToIdle();
+    void voiceEngine.play('mula', 2000);
+    showToast(`"${voiceEngine.getSubtitle('mula')}"`);
   };
 
   const syncCloudSafely = useCallback(async (nextProgress: PlayerProgress, userOverride?: User | null) => {
@@ -492,6 +626,8 @@ export default function App() {
           onCrankVelocity={(v) => engineRef.current?.setCrankVelocity(v)}
           onEaseStart={() => engineRef.current?.setEasing(true)}
           onEaseStop={() => engineRef.current?.setEasing(false)}
+          onPullBackStart={() => engineRef.current?.setPullBack(true)}
+          onPullBackStop={() => engineRef.current?.setPullBack(false)}
           onLandFish={() => engineRef.current?.landFish()}
           onRetrieve={() => engineRef.current?.retrieveLineEarly()}
           onAdjustDrag={(d) => engineRef.current?.adjustDrag(d)}
@@ -608,11 +744,35 @@ export default function App() {
           onUpdate={setSettings}
           onClose={() => setActiveModal(null)}
           onResetProgress={handleResetProgress}
+          onTestDalca={() => {
+            voiceEngine.unlock();
+            void voiceEngine.playDialog('dalca', 0, true, () => {
+              triggerDalcaVisual('test');
+            });
+          }}
+        />
+      )}
+
+      {/* Funny Animated Muka Wek Gelak Overlay on Fall / Line Snap / Fish Escape */}
+      {laughBanner && !pendingCatch && screen === 'playing' && (
+        <LaughOverlay
+          reason={laughBanner.reason}
+          fishName={laughBanner.fishName}
+          onDismiss={() => setLaughBanner(null)}
+        />
+      )}
+
+      {/* Comic Shout Burst: "DALCA, DALCA KOMEE!!" */}
+      {dalcaBanner && (
+        <DalcaShoutOverlay
+          key={dalcaBanner.key}
+          reason={dalcaBanner.reason}
+          label={dalcaBanner.label}
         />
       )}
 
       {/* Non-intrusive Toast Notification */}
-      {toastMsg && (
+      {toastMsg && !laughBanner && !dalcaBanner && (
         <div className="kp-toast-safe pointer-events-none fixed left-1/2 -translate-x-1/2 rounded-md border border-[#d4a853]/50 bg-[#0e1611]/95 px-3.5 py-1.5 text-xs font-medium text-[#f2f4f0] shadow-lg text-center">
           {toastMsg}
         </div>

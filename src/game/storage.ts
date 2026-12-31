@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   musicVolume: 0.45,
   sfxVolume: 0.85,
   muted: false,
+  audioDialogMode: 'mixed',
   hapticsEnabled: true,
   cameraDefault: 'third',
   timeOfDay: 'afternoon',
@@ -71,6 +72,10 @@ export function loadSettings(): GameSettings {
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
+      audioDialogMode:
+        parsed.audioDialogMode === 'original_only' || parsed.audioDialogMode === 'mixed'
+          ? parsed.audioDialogMode
+          : DEFAULT_SETTINGS.audioDialogMode,
       visualQuality:
         parsed.visualQuality === 'low' || parsed.visualQuality === 'medium' || parsed.visualQuality === 'high'
           ? parsed.visualQuality
