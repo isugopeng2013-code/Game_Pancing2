@@ -131,7 +131,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     3 rakaman asal anda sentiasa diutamakan; mod campur menambah dialog lawak loghat Perak.
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      voiceEngine.unlock();
+                      void voiceEngine.play('mula', 0);
+                    }}
+                    className="rounded-md border border-white/15 bg-[#16201a] px-2.5 py-1.5 text-[11px] font-medium text-[#9ff7c9] hover:border-[#46b87d]/60 cursor-pointer whitespace-nowrap"
+                  >
+                    Uji Mula
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      voiceEngine.unlock();
+                      void voiceEngine.play('dapat', 0);
+                    }}
+                    className="rounded-md border border-white/15 bg-[#16201a] px-2.5 py-1.5 text-[11px] font-medium text-[#9ff7c9] hover:border-[#46b87d]/60 cursor-pointer whitespace-nowrap"
+                  >
+                    Uji Dapat
+                  </button>
                   <button
                     type="button"
                     onClick={() => {

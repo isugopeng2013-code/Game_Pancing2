@@ -44,9 +44,27 @@ interface DialogEntry {
   rate?: number;
 }
 
-const CLIP_MULA = '/assets/aistudio/Recorder_-_20261231-0959_7cec1e78.wav';
-const CLIP_DAPAT_1 = '/assets/aistudio/Recorder_-_20261231-0959_1__2bc29247.wav';
-const CLIP_DAPAT_2 = '/assets/aistudio/Recorder_-_20261231-0959_2__68fb5718.wav';
+function resolveAssetUrl(relPath: string): string {
+  const clean = relPath.replace(/^\/+/, '');
+  const base = import.meta.env.BASE_URL || '/';
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+  return `${normalizedBase}${clean}`;
+}
+
+function getCandidateUrls(relPath: string): string[] {
+  const clean = relPath.replace(/^\/+/, '');
+  const primary = resolveAssetUrl(clean);
+  const rootFallback = `/${clean}`;
+  return primary === rootFallback ? [primary] : [primary, rootFallback];
+}
+
+const REL_CLIP_MULA = 'assets/aistudio/Recorder_-_20261231-0959_7cec1e78.wav';
+const REL_CLIP_DAPAT_1 = 'assets/aistudio/Recorder_-_20261231-0959_1__2bc29247.wav';
+const REL_CLIP_DAPAT_2 = 'assets/aistudio/Recorder_-_20261231-0959_2__68fb5718.wav';
+
+const CLIP_MULA = resolveAssetUrl(REL_CLIP_MULA);
+const CLIP_DAPAT_1 = resolveAssetUrl(REL_CLIP_DAPAT_1);
+const CLIP_DAPAT_2 = resolveAssetUrl(REL_CLIP_DAPAT_2);
 
 const LAUGH_SLICE = {
   url: CLIP_DAPAT_2,
@@ -236,13 +254,13 @@ export const DIALOG_BANK: Record<DialogCategory, DialogEntry[]> = {
     {
       text: 'Dalca, dalca kome!',
       customFiles: [
-        '/audio/dalca_kome.wav',
-        '/audio/dalca_kome.mp3',
-        '/audio/dalca_kome_1.wav',
-        '/audio/dalca_kome_1.mp3',
+        'audio/dalca_kome.wav',
+        'audio/dalca_kome.mp3',
+        'audio/dalca_kome_1.wav',
+        'audio/dalca_kome_1.mp3',
       ],
-      pitch: 1.18,
-      rate: 1.12,
+      pitch: 0.96,
+      rate: 1.08,
     },
   ],
 };
@@ -373,34 +391,52 @@ class VoiceDialogEngine {
     }
   }
 
-  private async loadBuffer(url: string): Promise<AudioBuffer | null> {
-    const cached = this.buffers.get(url);
-    if (cached) return cached;
-    const inflight = this.loadingPromises.get(url);
-    if (inflight) return inflight;
-
-    const ctx = this.ensureContext();
-    if (!ctx) return null;
-
-    const promise = (async () => {
-      try {
-        const res = await fetch(url);
-        if (!res.ok) return null;
-        const ct = (res.headers.get('content-type') || '').toLowerCase();
-        if (ct.includes('text/html')) return null;
-        const ab = await res.arrayBuffer();
-        const decoded = await ctx.decodeAudioData(ab);
-        this.buffers.set(url, decoded);
-        return decoded;
-      } catch {
-        return null;
-      } finally {
-        this.loadingPromises.delete(url);
+  private async loadBuffer(urlOrRel: string): Promise<AudioBuffer | null> {
+    const candidates = urlOrRel.startsWith('/') ? [urlOrRel] : getCandidateUrls(urlOrRel);
+    for (const url of candidates) {
+      const cached = this.buffers.get(url);
+      if (cached) return cached;
+      const inflight = this.loadingPromises.get(url);
+      if (inflight) {
+        const res = await inflight;
+        if (res) return res;
+        continue;
       }
-    })();
 
-    this.loadingPromises.set(url, promise);
-    return promise;
+      const ctx = this.ensureContext();
+      if (!ctx) return null;
+
+      const promise = (async () => {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) return null;
+          const ct = (res.headers.get('content-type') || '').toLowerCase();
+          if (ct.includes('text/html')) return null;
+          const ab = await res.arrayBuffer();
+          const decoded = await ctx.decodeAudioData(ab);
+          this.buffers.set(url, decoded);
+          return decoded;
+        } catch {
+          return null;
+        } finally {
+          this.loadingPromises.delete(url);
+        }
+      })();
+
+      this.loadingPromises.set(url, promise);
+      const decoded = await promise;
+      if (decoded) return decoded;
+    }
+
+    // If a full base-prefixed URL failed (e.g. host serving at /), try root fallback
+    const base = import.meta.env.BASE_URL || '/';
+    if (base !== '/' && urlOrRel.startsWith(base)) {
+      const rootFallback = `/${urlOrRel.slice(base.length).replace(/^\/+/, '')}`;
+      if (rootFallback !== urlOrRel) {
+        return this.loadBuffer(rootFallback);
+      }
+    }
+    return null;
   }
 
   public getSubtitle(id: VoiceLineId): string {
@@ -526,35 +562,48 @@ class VoiceDialogEngine {
       return followUpText;
     }
 
-    // Play full original uploaded .wav recording(s) (clip 1 -> clip 2 for 'dapat')
+    // Play full original uploaded male .wav recording(s) sequentially (clip 1 -> clip 2 for 'dapat')
     if (clip.files.length > 0) {
-      let playedViaWebAudio = false;
-      if (ctx && this.masterGain && ctx.state === 'running') {
-        for (let i = 0; i < clip.files.length; i += 1) {
+      let anyPlayed = false;
+      for (let i = 0; i < clip.files.length; i += 1) {
+        if (seq !== this.playSeq || this.muted) return null;
+        const url = clip.files[i];
+        let playedThis = false;
+
+        if (ctx && this.masterGain && ctx.state === 'running') {
+          const buf = await this.loadBuffer(url);
           if (seq !== this.playSeq || this.muted) return null;
-          const buf = await this.loadBuffer(clip.files[i]);
-          if (seq !== this.playSeq || this.muted) return null;
-          if (!buf) {
-            if (i === 0) break;
-            continue;
+          if (buf) {
+            playedThis = await this.playBufferFull(ctx, buf, seq);
           }
-          const ok = await this.playBufferFull(ctx, buf, seq);
-          if (!ok || seq !== this.playSeq || this.muted) return null;
-          playedViaWebAudio = true;
-          if (i < clip.files.length - 1 && (clip.gapMs ?? 0) > 0) {
-            const keepGoing = await this.waitGap(clip.gapMs ?? 0, seq);
-            if (!keepGoing) return null;
-          }
+        }
+
+        if (!playedThis && seq === this.playSeq && !this.muted) {
+          playedThis = await this.playHtmlAudio(url, seq);
+        }
+
+        if (seq !== this.playSeq || this.muted) return null;
+        if (playedThis) {
+          anyPlayed = true;
+        }
+
+        if (i < clip.files.length - 1 && (clip.gapMs ?? 0) > 0) {
+          const keepGoing = await this.waitGap(clip.gapMs ?? 0, seq);
+          if (!keepGoing) return null;
         }
       }
 
-      if (!playedViaWebAudio) {
-        for (let i = 0; i < clip.files.length; i += 1) {
+      // Last-resort male-voice Web Speech fallback only if original .wav files could not play
+      if (!anyPlayed && seq === this.playSeq && !this.muted) {
+        const spokenParts =
+          id === 'dapat'
+            ? ['Buyong, awok dapat ikan!', 'Ha ha ha! K.E, jangan dengki!']
+            : [clip.text];
+        for (let i = 0; i < spokenParts.length; i += 1) {
           if (seq !== this.playSeq || this.muted) return null;
-          const ok = await this.playHtmlAudio(clip.files[i], seq);
-          if (!ok || seq !== this.playSeq || this.muted) return null;
-          if (i < clip.files.length - 1 && (clip.gapMs ?? 0) > 0) {
-            const keepGoing = await this.waitGap(clip.gapMs ?? 0, seq);
+          await this.speakMalayAsync(spokenParts[i], 0.88, 1.0, seq);
+          if (i < spokenParts.length - 1) {
+            const keepGoing = await this.waitGap(140, seq);
             if (!keepGoing) return null;
           }
         }
@@ -623,7 +672,8 @@ class VoiceDialogEngine {
 
     // 1. Try optional custom .mp3 / .wav in /public/audio/
     const ctx = this.ensureContext();
-    for (const url of entry.customFiles) {
+    for (const rawUrl of entry.customFiles) {
+      const url = resolveAssetUrl(rawUrl);
       if (this.missingCustomFiles.has(url)) continue;
       if (seq !== this.playSeq || this.muted) return null;
       if (ctx && this.masterGain && ctx.state === 'running') {
@@ -640,30 +690,49 @@ class VoiceDialogEngine {
       }
     }
 
-    // 2. Fallback automatically to Web Speech API (Bahasa Melayu ms-MY)
+    // 2. Fallback automatically to Web Speech API (Bahasa Melayu ms-MY, male-tuned)
     if (seq !== this.playSeq || this.muted) return null;
     onStart?.(entry.text);
-    this.speakMalay(entry.text, entry.pitch ?? 1.08, entry.rate ?? 1.05);
+    this.speakMalay(entry.text, Math.min(0.98, entry.pitch ?? 0.92), entry.rate ?? 1.04);
     return entry.text;
   }
 
-  private speakMalay(text: string, pitch = 1.08, rate = 1.05): void {
+  private pickMaleMalayVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
+    const maleHint = /\b(male|lelaki|osman|rizal|arjun|daniel|david|mark|alex|andika|ardhi|haziq)\b/i;
+    const femaleHint = /\b(female|wanita|yasmin|damayanti|siti|zainab|gadis|sara|putri|ayu|melati)\b/i;
+    const langMatches = (v: SpeechSynthesisVoice, prefix: string) =>
+      v.lang.toLowerCase().startsWith(prefix);
+
+    const pools = [
+      voices.filter((v) => langMatches(v, 'ms-my')),
+      voices.filter((v) => langMatches(v, 'ms')),
+      voices.filter((v) => langMatches(v, 'id-id')),
+      voices.filter((v) => langMatches(v, 'id')),
+    ];
+
+    for (const pool of pools) {
+      if (pool.length === 0) continue;
+      const explicitMale = pool.find((v) => maleHint.test(v.name) && !femaleHint.test(v.name));
+      if (explicitMale) return explicitMale;
+      const nonFemale = pool.find((v) => !femaleHint.test(v.name));
+      if (nonFemale) return nonFemale;
+      return pool[0];
+    }
+    return undefined;
+  }
+
+  private speakMalay(text: string, pitch = 0.9, rate = 1.02): void {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
       const synth = window.speechSynthesis;
       synth.cancel();
       const utter = new SpeechSynthesisUtterance(text);
       utter.lang = 'ms-MY';
-      utter.volume = Math.min(1, Math.max(0.2, this.volume));
+      utter.volume = Math.min(1, Math.max(0.25, this.volume));
       utter.pitch = pitch;
       utter.rate = rate;
 
-      const voices = synth.getVoices();
-      const msVoice =
-        voices.find((v) => v.lang.toLowerCase().startsWith('ms-my')) ||
-        voices.find((v) => v.lang.toLowerCase().startsWith('ms')) ||
-        voices.find((v) => v.lang.toLowerCase().startsWith('id-id')) ||
-        voices.find((v) => v.lang.toLowerCase().startsWith('id'));
+      const msVoice = this.pickMaleMalayVoice(synth.getVoices());
       if (msVoice) {
         utter.voice = msVoice;
         utter.lang = msVoice.lang;
@@ -673,6 +742,41 @@ class VoiceDialogEngine {
     } catch {
       // Ignore blocked speech synthesis errors
     }
+  }
+
+  private speakMalayAsync(text: string, pitch: number, rate: number, seq: number): Promise<boolean> {
+    return new Promise((resolve) => {
+      if (typeof window === 'undefined' || !('speechSynthesis' in window) || seq !== this.playSeq || this.muted) {
+        resolve(false);
+        return;
+      }
+      try {
+        const synth = window.speechSynthesis;
+        synth.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = 'ms-MY';
+        utter.volume = Math.min(1, Math.max(0.25, this.volume));
+        utter.pitch = pitch;
+        utter.rate = rate;
+        const msVoice = this.pickMaleMalayVoice(synth.getVoices());
+        if (msVoice) {
+          utter.voice = msVoice;
+          utter.lang = msVoice.lang;
+        }
+        let done = false;
+        const finish = (ok: boolean) => {
+          if (done) return;
+          done = true;
+          resolve(ok);
+        };
+        utter.onend = () => finish(seq === this.playSeq && !this.muted);
+        utter.onerror = () => finish(false);
+        synth.speak(utter);
+        window.setTimeout(() => finish(seq === this.playSeq && !this.muted), 4800);
+      } catch {
+        resolve(false);
+      }
+    });
   }
 
   private playBufferFull(ctx: AudioContext, buf: AudioBuffer, seq: number): Promise<boolean> {

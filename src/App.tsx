@@ -424,14 +424,22 @@ export default function App() {
 
   const handleLaunchLocation = (locationId: string) => {
     audioEngine.unlock();
+    voiceEngine.unlock();
     audioEngine.setMusicPlaying(true);
     const loc = getLocation(locationId);
     setProgress((prev) => ({ ...prev, selectedLocationId: loc.id }));
     engineRef.current?.setLocation(loc.id);
     setActiveModal(null);
+    setLaughBanner(null);
+    const wasMenu = screen === 'menu';
     setScreen('playing');
     engineRef.current?.resetToIdle();
-    showToast(`Kini memancing di ${loc.name}`);
+    if (wasMenu) {
+      void voiceEngine.play('mula', 2000);
+      showToast(`"${voiceEngine.getSubtitle('mula')}"`);
+    } else {
+      showToast(`Kini memancing di ${loc.name}`);
+    }
   };
 
   const handleToggleCamera = () => {

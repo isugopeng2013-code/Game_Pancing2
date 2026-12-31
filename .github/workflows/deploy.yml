@@ -25,6 +25,8 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Build game
+        env:
+          VITE_BASE_PATH: /Game_Pancing2/
         run: bun run build
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
